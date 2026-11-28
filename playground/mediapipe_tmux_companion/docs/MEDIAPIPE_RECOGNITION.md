@@ -50,9 +50,9 @@ The delegate is left at the SDK default. The app’s confidence slider applies a
 | Consecutive frames | 2 | 1–10, step 1 | Number of qualifying samples of the same pose needed to accept it. |
 | Gesture cooldown | 1,000 ms | 0–3,000 ms, step 100 | Delay before the release check begins. |
 
-Slider changes apply live and reset on restart. A changed eligible pose starts a new candidate. A nonqualifying frame clears the candidate. After firing and cooldown, the app requires two neutral samples, even at zero cooldown. A low-confidence, disabled, unmapped, unsupported, or absent pose counts as neutral. Changes to tuning, mappings, selection, camera eligibility, or guard reset the gate and require release.
+Slider changes apply live and reset on restart. A changed eligible pose starts a new candidate. A nonqualifying frame clears the candidate. After firing and cooldown, the app requires two neutral samples, even at zero cooldown. A low-confidence, disabled, unmapped, unsupported, or absent pose counts as neutral. Changes to tuning, mappings, selection, or camera eligibility reset the gate and require release.
 
-A guarded command adds a continuous hold after stabilization. Main checks at least 1,000 ms between begin and commit. The renderer waits for at least 1,050 ms in its sample clock to allow for delivery time. If the pose changes, confidence drops, or the frame gap exceeds the greater of 250 ms and 2,500 divided by configured FPS, the held attempt cancels.
+Every mapped function dispatches as soon as the pose meets the configured confidence and consecutive-frame settings.
 
 ## Diagnostics and capture lifecycle
 
