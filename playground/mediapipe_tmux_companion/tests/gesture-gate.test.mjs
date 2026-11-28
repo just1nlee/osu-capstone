@@ -17,34 +17,26 @@ test('FR-2/3: short or low-confidence poses do not fire, held poses fire once', 
   assert.equal(step(2400), 'Thumb_Up');
 });
 
-test('a guarded pose needs a continuous hold and a fresh release after eligibility resets', async () => {
-  let unlocked = true;
-  const changes = [];
-  const binding = { command: 'kill-pane', mode: 'guided', args: [], options: {} };
+test('FR-8: a close gesture fires once on stabilization and needs release after a reset', () => {
+  const fired = [];
   const router = createGestureDispatch({
-    getBinding: label => label === 'Closed_Fist' ? binding : null,
+    getBinding: label => label === 'Closed_Fist' ? { label: 'Close Pane' } : null,
     getSettings: () => ({ ...gestureDefaults, cooldown: 0 }),
-    canAct: () => true, canGuard: () => unlocked,
-    onAction: (_gesture, phase, id) => { changes.push({ phase, id }); return { ok: true }; },
+    canAct: () => true,
+    onAction: (...args) => fired.push(args),
     onDecision: () => {},
   });
-  const sample = (timestampMs, label) => router.sample({ timestampMs, label, score: 0.99 });
-  const pose = timestamp => sample(timestamp, 'Closed_Fist');
-  sample(0); sample(200); pose(400); pose(600);
-  await Promise.resolve();
-  pose(1400);
-  assert.deepEqual(changes.map(item => item.phase), ['begin', 'cancel']);
-  assert.equal(changes[0].id, changes[1].id);
-  sample(1600); sample(1800); pose(2000); pose(2200);
-  await Promise.resolve();
+  const neutral = timestampMs => router.sample({ timestampMs, score: 0 });
+  const pose = timestampMs => router.sample({ timestampMs, label: 'Closed_Fist', score: 0.99 });
+  neutral(0); neutral(200);
+  pose(400);
+  assert.deepEqual(fired, []);
+  pose(600);
+  assert.deepEqual(fired, [['Closed_Fist']]);
   router.reset();
-  pose(2400); pose(2600);
-  assert.deepEqual(changes.map(item => item.phase), ['begin', 'cancel', 'begin', 'cancel']);
-  sample(2800); sample(3000); pose(3200); pose(3400);
-  await Promise.resolve();
-  for (let timestamp = 3600; timestamp <= 4600; timestamp += 200) pose(timestamp);
-  unlocked = false;
-  pose(4800);
-  assert.deepEqual(changes.map(item => item.phase), ['begin', 'cancel', 'begin', 'cancel', 'begin', 'commit']);
-  assert.equal(changes[4].id, changes[5].id);
+  pose(800); pose(1000);
+  assert.equal(fired.length, 1);
+  neutral(1200); neutral(1400);
+  pose(1600); pose(1800);
+  assert.deepEqual(fired, [['Closed_Fist'], ['Closed_Fist']]);
 });

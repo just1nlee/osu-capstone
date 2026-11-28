@@ -5,8 +5,6 @@ const { createTmuxClient, socketArgsFrom, resolveTmuxPath } = require('./tmux.cj
 const { createSessionSelection } = require('./session-selection.cjs');
 const { openSettings } = require('./settings.cjs');
 const { createDispatcher, prepareMapping } = require('./dispatch.cjs');
-const { gestureLabels, validateBinding, validateMappings } = require('../shared/config.js');
-const { validateBindingOptions } = require('../shared/commands.js');
 
 protocol.registerSchemesAsPrivileged([{
   scheme, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
@@ -25,18 +23,12 @@ async function start() {
   let quitting = false;
   let sequence = 0;
   let camera = { enabled: false, captureGeneration: 0, phase: 'off' };
-  let guardUnlocked = false;
-  let serverKey;
-  let catalogEpoch = 0;
-  let catalog = new Map();
-  let activeCatalogKey;
-  let catalogPending;
 
   const isContent = contents => contents && window && contents === window.webContents
     && !contents.isDestroyed() && contents.getURL() === appUrl;
   const snapshot = () => ({
-    ...settings.read(),
-    sessions: selection.snapshot(), camera, guardUnlocked, sequence, catalogEpoch,
+    ...settings.read(selection.snapshot().selectedKey),
+    sessions: selection.snapshot(), camera, sequence,
     windowVisible: Boolean(window?.isVisible() && !window.isMinimized()),
   });
 
@@ -51,7 +43,8 @@ async function start() {
     tray.setToolTip(camera.enabled ? 'MediaPipe camera enabled' : 'MediaPipe camera off');
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Open Companion', click: openWindow },
-      { label: camera.enabled ? 'Turn camera off' : 'Turn camera on', click: () => setCamera(!camera.enabled) },
+      { label: camera.enabled ? 'Turn camera off' : 'Turn camera on', enabled: camera.enabled || sessionAllowsGestures(),
+        click: () => setCamera(!camera.enabled) },
       { label: 'Refresh sessions', click: () => void refreshSessions() },
       { type: 'separator' },
       { label: 'Quit', click: () => app.quit() },
@@ -66,10 +59,14 @@ async function start() {
     return state;
   }
 
+  function sessionAllowsGestures() {
+    return settings.read(selection.snapshot().selectedKey).profile?.enabled !== false;
+  }
+
   function setCamera(enabled) {
     if (typeof enabled !== 'boolean') return fail('invalid_input', 'Choose a camera state.');
+    if (enabled && !sessionAllowsGestures()) return fail('disabled_session', 'Gestures are disabled for this session.');
     if (enabled !== camera.enabled || (!enabled && camera.phase !== 'off')) {
-      dispatcher.cancelPending();
       camera = { enabled, captureGeneration: camera.captureGeneration + 1, phase: enabled ? 'starting' : 'off' };
       publish();
     }
@@ -82,7 +79,6 @@ async function start() {
       return fail('stale_camera', 'Camera status changed.');
     }
     if (phase !== camera.phase) {
-      if (phase === 'error') dispatcher.cancelPending();
       camera = { ...camera, enabled: phase !== 'error', phase };
       publish();
     }
@@ -101,7 +97,6 @@ async function start() {
   function refreshSessions() {
     if (refreshPending) return refreshPending;
     refreshPending = (async () => {
-      const previous = selection.snapshot().targetToken;
       let result;
       try {
         result = await (await getTmux()).discover();
@@ -110,109 +105,69 @@ async function start() {
         result = { status: 'error', list: [], message: failureResult(error).message };
       }
       selection.applyDiscovery(result);
-      const nextServer = result.list[0]?.serverKey;
-      if (nextServer !== serverKey) {
-        serverKey = nextServer;
-        activeCatalogKey = undefined;
-        catalogEpoch++;
-      }
-      if (previous !== selection.snapshot().targetToken) dispatcher.cancelPending();
+      if (!sessionAllowsGestures()) setCamera(false);
       return { ok: true, ...publish() };
     })().finally(() => { refreshPending = undefined; });
     return refreshPending;
   }
 
-  function readCatalog(force = false) {
-    const observed = serverKey;
-    if (observed && activeCatalogKey === observed && !force) return Promise.resolve(catalog);
-    if (catalogPending?.key === observed && catalogPending) return catalogPending.promise;
-    const entry = { key: observed };
-    entry.promise = (async () => {
-      const commands = await (await getTmux()).listCommands();
-      if (observed !== serverKey) throw Object.assign(new Error('The tmux server changed. Refresh commands.'), { code: 'stale_target' });
-      catalog = new Map(commands.map(command => [command.name, command]));
-      activeCatalogKey = observed;
-      return catalog;
-    })().finally(() => { if (catalogPending === entry) catalogPending = undefined; });
-    catalogPending = entry;
-    return entry.promise;
-  }
-
-  const getCommands = target => {
-    if (target.serverKey !== serverKey) return Promise.resolve(new Map());
-    return readCatalog();
-  };
   const dispatcher = createDispatcher({
-    getState: snapshot, getSession: selection.target, getMappings: settings.read, getCommands,
+    getState: snapshot, getSession: selection.target,
     tmux: {
       readContext: async (...args) => (await getTmux()).readContext(...args),
-      readTarget: async (...args) => (await getTmux()).readTarget(...args),
+      readDirectionalPane: async (...args) => (await getTmux()).readDirectionalPane(...args),
       runAction: async (...args) => (await getTmux()).runAction(...args),
     },
   });
+
+  function selectedSession(targetToken) {
+    const { selectedKey, targetToken: current } = selection.snapshot();
+    return current && current === targetToken ? selectedKey : null;
+  }
+
+  async function saveAndPublish(update) {
+    const result = await update;
+    if (!result.ok) return result;
+    if (!sessionAllowsGestures()) setCamera(false);
+    return { ok: true, ...publish() };
+  }
 
   const handlers = {
     getState: () => ({ ok: true, ...snapshot() }),
     refreshSessions,
     selectSession(key) {
-      const previous = selection.snapshot().targetToken;
       if (typeof key !== 'string' || !selection.select(key)) {
         return fail('stale_target', 'Refresh the session list and select an available session.');
       }
-      if (previous !== selection.snapshot().targetToken) dispatcher.cancelPending();
+      if (!sessionAllowsGestures()) setCamera(false);
       return { ok: true, ...publish() };
     },
-    async listCommands() {
-      try {
-        const commands = await readCatalog(true);
-        return { ok: true, commands: [...commands.values()] };
-      } catch (error) {
-        if (error.code === 'no_server') return fail('no_server', 'Start tmux and refresh sessions to load the command catalog.');
-        return failureResult(error);
-      }
+    saveMappings({ targetToken, revision, gestures } = {}) {
+      const key = selectedSession(targetToken);
+      if (!key) return fail('stale_target', 'The selected session changed. Select its tab and try again.');
+      return saveAndPublish(settings.saveGestures(key, revision, gestures));
     },
-    async saveMappings(value) {
-      const validation = validateMappings(value);
-      if (!validation.ok) return validation;
-      const saved = settings.read().mappings;
-      for (const gesture of gestureLabels) {
-        const binding = validation.mappings.gestures[gesture].binding;
-        if (!binding || JSON.stringify(binding) === JSON.stringify(saved.gestures[gesture].binding)) continue;
-        const metadata = catalog.get(binding.command);
-        if (!metadata) return { ...fail('unknown_command', 'Choose a command from the tmux catalog.'), gesture };
-        const options = validateBindingOptions(metadata, binding);
-        if (!options.ok) return { ...options, gesture };
-      }
-      const result = await settings.save(validation.mappings);
-      if (result.ok) {
-        dispatcher.cancelPending();
-        publish();
-      }
-      return result;
+    setSessionEnabled({ targetToken, enabled } = {}) {
+      const key = selectedSession(targetToken);
+      if (!key) return fail('stale_target', 'The selected session changed. Select its tab and try again.');
+      if (typeof enabled !== 'boolean') return fail('invalid_input', 'Choose a gesture setting.');
+      if (!enabled) setCamera(false);
+      return saveAndPublish(settings.setEnabled(key, enabled));
     },
-    async checkMapping({ gesture, binding, targetToken } = {}) {
-      if (!gestureLabels.includes(gesture)) return fail('invalid_gesture', 'Choose a supported gesture.');
-      const valid = validateBinding(binding);
-      if (!valid.ok) return valid;
-      const target = selection.target();
-      if (!target || targetToken !== selection.snapshot().targetToken) {
-        return fail('stale_target', 'Select a tmux session before checking this mapping.');
-      }
-      const commands = await getCommands(target);
-      const result = await prepareMapping({
-        tmux: await getTmux(), session: target, metadata: commands.get(binding.command), binding: valid.binding,
-      });
-      if (targetToken !== selection.snapshot().targetToken) return fail('stale_target', 'The selected session changed.');
-      return result.ok ? { ok: true, target: result.target, guarded: result.guarded } : result;
+    saveFunction(value) {
+      return saveAndPublish(settings.saveFunction(value));
     },
-    setGuardUnlocked(unlocked) {
-      if (typeof unlocked !== 'boolean') return fail('invalid_input', 'Choose whether to unlock guarded commands.');
-      if (guardUnlocked !== unlocked) {
-        guardUnlocked = unlocked;
-        dispatcher.cancelPending();
-        publish();
-      }
-      return { ok: true, unlocked };
+    deleteFunction(id) {
+      return saveAndPublish(settings.deleteFunction(id));
+    },
+    async checkMapping({ actionId, targetToken } = {}) {
+      const key = selectedSession(targetToken);
+      const target = key && selection.target();
+      if (!target) return fail('stale_target', 'Select a tmux session before checking this function.');
+      const definition = settings.read(key).functions.find(item => item.id === actionId);
+      const result = await prepareMapping({ tmux: await getTmux(), session: target, definition });
+      if (!selectedSession(targetToken)) return fail('stale_target', 'The selected session changed.');
+      return result.ok ? { ok: true, target: result.target, argv: result.argv } : result;
     },
     async dispatchGesture(request) {
       const result = await dispatcher.dispatch(request);

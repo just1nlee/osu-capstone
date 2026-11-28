@@ -22,10 +22,9 @@ async function fixture(t) {
   return { tmux, raw, socket };
 }
 
-test('discovery and catalog never start a server and discover existing sessions after refresh', async t => {
+test('discovery never starts a server and discovers existing sessions after refresh', async t => {
   const { tmux, raw, socket } = await fixture(t);
   assert.deepEqual(await tmux.discover(), { status: 'empty', list: [] });
-  await assert.rejects(tmux.listCommands(), { code: 'no_server' });
   await assert.rejects(access(socket), { code: 'ENOENT' });
   await raw('-f', '/dev/null', 'new-session', '-ds', 'work space');
   await raw('new-session', '-ds', 'side');
@@ -38,153 +37,223 @@ test('discovery and catalog never start a server and discover existing sessions 
   const context = await tmux.readContext(work);
   assert.match(context.activeWindowId, /^@\d+$/);
   assert.match(context.activePaneId, /^%\d+$/);
-  assert.ok((await tmux.listCommands()).some(row => row.name === 'move-pane'));
+  assert.equal(context.windows.find(row => row.active).linkedSessions, 1);
 });
 
-const { defaultMappings } = require('../shared/config.js');
+const { builtInFunctions, validateCustomFunction } = require('../shared/functions.js');
 const { createDispatcher, prepareMapping } = require('../electron/dispatch.cjs');
 
-const binding = (command, options = {}, args = []) => ({ command, options, args, mode: args.length ? 'advanced' : 'guided' });
+const find = id => builtInFunctions.find(item => item.id === id);
+const active = async (raw, session) => (await raw('display-message', '-p', '-t', session + ':', '#{pane_id}')).stdout.trim();
 
-async function active(raw, session) {
-  return (await raw('display-message', '-p', '-t', session + ':', '#{pane_id}')).stdout.trim();
+function route(tmux, session, actionId) {
+  const state = {
+    sessions: { targetToken: 'target' },
+    revision: 1,
+    profile: { enabled: true, gestures: { Thumb_Up: { enabled: true, actionId } } },
+    camera: { enabled: true, phase: 'on', captureGeneration: 1 },
+    functions: [...builtInFunctions],
+  };
+  const dispatcher = createDispatcher({ getState: () => state, getSession: () => session, tmux });
+  const request = { gesture: 'Thumb_Up', targetToken: 'target', revision: 1, captureGeneration: 1 };
+  return {
+    state, dispatch: () => dispatcher.dispatch(request),
+    setAction: id => { state.profile.gestures.Thumb_Up.actionId = id; },
+  };
 }
 
-test('real focus dispatch edits only the selected session and checked pane moves use distinct targets', async t => {
+test('FR-5/6/7: fixed actions wrap focus, create splits, change layouts and preserve pane processes', async t => {
   const { tmux, raw } = await fixture(t);
   await raw('-f', '/dev/null', 'new-session', '-ds', 'work');
   await raw('new-session', '-ds', 'side');
   const sessions = (await tmux.discover()).list;
   const work = sessions.find(session => session.name === 'work');
   const side = sessions.find(session => session.name === 'side');
-  await raw('split-window', '-h', '-t', work.sessionId + ':');
   await raw('split-window', '-h', '-t', side.sessionId + ':');
-  await raw('new-window', '-d', '-t', work.sessionId + ':');
-  const workBefore = await active(raw, work.sessionId);
   const sideBefore = await active(raw, side.sessionId);
-  const commands = new Map((await tmux.listCommands()).map(metadata => [metadata.name, metadata]));
-  const settings = { revision: 1, mappings: defaultMappings() };
-  const state = { sessions: { targetToken: 'work' }, camera: { enabled: true, phase: 'on', captureGeneration: 1 }, guardUnlocked: true };
-  let time = 0;
-  const dispatcher = createDispatcher({
-    getState: () => state, getSession: () => work, getMappings: () => settings, getCommands: () => commands,
-    tmux, now: () => time,
-  });
-  const request = { gesture: 'Thumb_Up', targetToken: 'work', revision: 1, captureGeneration: 1 };
-  settings.mappings.gestures.Thumb_Up = { enabled: true, binding: binding('select-pane') };
-  assert.equal((await dispatcher.dispatch(request)).ok, true);
-  assert.notEqual(await active(raw, work.sessionId), workBefore);
-  assert.equal(await active(raw, side.sessionId), sideBefore);
-  const command = 'move-pane';
-  const panes = async () => (await raw('list-panes', '-s', '-t', work.sessionId, '-F', '#{window_id} #{pane_id}')).stdout;
-  for (const destination of ['next-pane', 'next-window']) {
-    const previous = await panes();
-    const move = binding(command, { destination });
-    const result = await prepareMapping({ tmux, session: work, metadata: commands.get(command), binding: move });
+  const pane = await active(raw, work.sessionId);
+  const { dispatch, setAction } = route(tmux, work, 'split_right');
+  const act = async action => {
+    setAction(action);
+    const result = await dispatch();
     assert.equal(result.ok, true, result.message);
-    assert.equal(await panes(), previous, 'checking must leave the layout unchanged');
-    settings.mappings.gestures.Thumb_Up.binding = move;
-    const holdId = destination;
-    assert.equal((await dispatcher.dispatch({ ...request, phase: 'begin', holdId })).ok, true);
-    time += 1000;
-    const dispatched = await dispatcher.dispatch({ ...request, phase: 'commit', holdId });
-    assert.equal(dispatched.ok, true, dispatched.message);
-    if (destination === 'next-window') {
-      const [, targetWindow] = result.argv[4].match(/(@\d+)\./);
-      assert.match(await panes(), new RegExp(targetWindow + ' ' + result.context.activePaneId));
-    } else {
-      assert.deepEqual((await panes()).trim().split('\n').sort(), previous.trim().split('\n').sort());
-    }
-  }
-  const rename = binding('rename-window', { value: 'café window;' });
-  const prepared = await prepareMapping({ tmux, session: work, metadata: commands.get('rename-window'), binding: rename });
-  await tmux.runAction(prepared.argv);
-  assert.equal((await raw('display-message', '-p', '-t', work.sessionId + ':', '#{window_name}')).stdout.trim(), 'café window;');
-});
-
-test('advanced pane targets are resolved before dispatch and headless errors keep their tmux detail', async t => {
-  const { tmux, raw } = await fixture(t);
-  await raw('-f', '/dev/null', 'new-session', '-ds', 'work');
-  await raw('split-window', '-h');
-  const session = (await tmux.discover()).list[0];
-  const metadata = (await tmux.listCommands()).find(item => item.name === 'move-pane');
-  const activePane = await active(raw, session.sessionId);
-  const plan = await prepareMapping({ tmux, session, metadata, binding: binding('move-pane', {}, ['-hs' + activePane, '-t', '.+']) });
-  assert.equal(plan.ok, true, plan.message);
-  assert.match(plan.argv[1], /^-hs\$\d+:@\d+\.%\d+$/);
-  assert.match(plan.argv[3], /^\$\d+:@\d+\.%\d+$/);
-  assert.notEqual(plan.pin[0], plan.pin[1]);
-  await assert.rejects(tmux.runAction(['move-pane']), /source and target panes must be different/);
-});
-
-test('in-server guard protects a last pane and cancels a close after focus changes', async t => {
-  const { tmux, raw } = await fixture(t);
-  await raw('-f', '/dev/null', 'new-session', '-ds', 'work');
-  const work = (await tmux.discover()).list[0];
-  const commands = new Map((await tmux.listCommands()).map(metadata => [metadata.name, metadata]));
-  const settings = { revision: 1, mappings: defaultMappings() };
-  settings.mappings.gestures.Thumb_Up = { enabled: true, binding: binding('kill-pane') };
-  const state = { sessions: { targetToken: 'work' }, camera: { enabled: true, phase: 'on', captureGeneration: 1 }, guardUnlocked: true };
-  let time = 0;
-  let changeAtExec = false;
-  const dispatcher = createDispatcher({
-    getState: () => state, getSession: () => work, getMappings: () => settings, getCommands: () => commands,
-    tmux: {
-      ...tmux,
-      async runAction(argv) {
-        if (changeAtExec) await raw('select-pane', '-t', work.sessionId + ':.+');
-        return tmux.runAction(argv);
-      },
-    },
-    now: () => time,
-  });
-  const hold = phase => dispatcher.dispatch({ gesture: 'Thumb_Up', targetToken: 'work', revision: 1, captureGeneration: 1, holdId: 'close', phase });
-  assert.equal((await hold('begin')).code, 'last_pane');
-  await raw('split-window', '-h', '-t', work.sessionId + ':');
-  assert.equal((await hold('begin')).ok, true);
-  changeAtExec = true;
-  time = 1000;
-  assert.equal((await hold('commit')).code, 'stale_target');
-  const paneCount = async () => (await raw('list-panes', '-t', work.sessionId + ':')).stdout.trim().split('\n').length;
-  assert.equal(await paneCount(), 2);
-  changeAtExec = false;
-  assert.equal((await hold('begin')).ok, true);
-  time = 2000;
-  const close = await hold('commit');
-  assert.equal(close.ok, true, close.message);
-  assert.equal(await paneCount(), 1);
-  await raw('new-window', '-t', work.sessionId + ':');
-  settings.mappings.gestures.Thumb_Up.binding = binding('kill-window');
-  assert.equal((await hold('begin')).ok, true);
-  time = 3000;
-  assert.equal((await hold('commit')).ok, true);
-  assert.equal((await raw('list-windows', '-t', work.sessionId)).stdout.trim().split('\n').length, 1);
-});
-
-test('explicit cross-session pane targets are repinned during a guarded hold', async t => {
-  const { tmux, raw } = await fixture(t);
-  await raw('-f', '/dev/null', 'new-session', '-ds', 'work');
-  await raw('new-session', '-ds', 'other');
-  await raw('split-window', '-h', '-t', 'other:');
-  const work = (await tmux.discover()).list.find(session => session.name === 'work');
-  const settings = { revision: 1, mappings: defaultMappings() };
-  settings.mappings.gestures.Thumb_Up = {
-    enabled: true, binding: binding('swap-pane', {}, ['-s', 'other:.0', '-t', 'other:.1']),
   };
-  const commands = new Map((await tmux.listCommands()).map(metadata => [metadata.name, metadata]));
-  const state = { sessions: { targetToken: 'work' }, camera: { enabled: true, phase: 'on', captureGeneration: 1 }, guardUnlocked: true };
-  let time = 0;
-  const dispatcher = createDispatcher({
-    getState: () => state, getSession: () => work, getMappings: () => settings, getCommands: () => commands,
-    tmux, now: () => time,
-  });
-  const request = { gesture: 'Thumb_Up', targetToken: 'work', revision: 1, captureGeneration: 1, holdId: 'exact-panes' };
-  assert.equal((await dispatcher.dispatch({ ...request, phase: 'begin' })).ok, true);
-  await raw('swap-pane', '-s', 'other:.0', '-t', 'other:.1');
-  time = 1000;
-  assert.equal((await dispatcher.dispatch({ ...request, phase: 'commit' })).code, 'stale_target');
+  await act('split_right');
+  const right = await active(raw, work.sessionId);
+  assert.notEqual(right, pane);
+  setAction('focus_right');
+  assert.equal((await dispatch()).ok, false, 'directional focus must not wrap at the edge');
+  assert.equal(await active(raw, work.sessionId), right);
+  await act('next_pane');
+  assert.equal(await active(raw, work.sessionId), pane);
+  await act('focus_right');
+  assert.equal(await active(raw, work.sessionId), right);
+  await act('focus_left');
+  assert.equal(await active(raw, work.sessionId), pane);
+  await act('split_below');
+  const bottom = await active(raw, work.sessionId);
+  assert.notEqual(bottom, pane);
+  const summary = async format => (await raw('list-panes', '-t', work.sessionId + ':', '-F', format)).stdout.trim();
+  const pids = async () => (await summary('#{pane_id} #{pane_pid}')).split('\n').sort();
+  const processes = await pids();
+  const layout = await summary('#{window_layout}');
+  await act('cycle_layout');
+  assert.notEqual(await summary('#{window_layout}'), layout);
+  assert.deepEqual(await pids(), processes);
+  await act('toggle_pane_zoom');
+  assert.match(await summary('#{window_zoomed_flag}'), /^1/);
+  setAction('focus_left');
+  assert.equal((await dispatch()).code, 'zoomed_window');
+  await act('toggle_pane_zoom');
+  assert.match(await summary('#{window_zoomed_flag}'), /^0/);
+  assert.equal(await active(raw, side.sessionId), sideBefore);
 });
 
+test('FR-7: break and move pin a live pane and keep its shell running', async t => {
+  const { tmux, raw } = await fixture(t);
+  await raw('-f', '/dev/null', 'new-session', '-ds', 'work');
+  const [work] = (await tmux.discover()).list;
+  const current = work.sessionId + ':';
+  await raw('split-window', '-h', '-t', current);
+  await raw('split-window', '-v', '-t', current);
+  const { dispatch, setAction } = route(tmux, work, 'new_window');
+  assert.equal((await dispatch()).ok, true);
+  setAction('previous_window');
+  assert.equal((await dispatch()).ok, true);
+  const original = (await tmux.readContext(work)).activeWindowId;
+  const inspect = async () => (await raw('list-panes', '-s', '-t', current, '-F', '#{pane_id} #{pane_pid}')).stdout.trim().split('\n').sort();
+  const before = await inspect();
+  const plan = await prepareMapping({ tmux, session: work, definition: find('move_pane_next_window') });
+  assert.equal(plan.ok, true, plan.message);
+  assert.deepEqual(await inspect(), before);
+  setAction('move_pane_next_window');
+  const move = await dispatch();
+  assert.equal(move.ok, true, move.message);
+  assert.deepEqual(await inspect(), before);
+
+  await raw('select-window', '-t', current + original);
+  setAction('break_pane');
+  const broken = await dispatch();
+  assert.equal(broken.ok, true, broken.message);
+  assert.deepEqual(await inspect(), before);
+  assert.equal((await tmux.readContext(work)).windows.length, 3);
+});
+
+test('FR-8: close rechecks focus, sharing and last targets in tmux', async t => {
+  const { tmux, raw } = await fixture(t);
+  await raw('-f', '/dev/null', 'new-session', '-ds', 'work');
+  const [work] = (await tmux.discover()).list;
+  let intervene;
+  const { dispatch, setAction } = route({
+    ...tmux,
+    async runAction(argv) {
+      if (intervene) await intervene();
+      return tmux.runAction(argv);
+    },
+  }, work, 'close_pane');
+  const current = work.sessionId + ':';
+  assert.equal((await dispatch()).code, 'last_pane');
+  await raw('split-window', '-h', '-t', current);
+  intervene = () => raw('select-pane', '-t', current + '.+');
+  assert.equal((await dispatch()).code, 'stale_target');
+  const panes = async () => (await raw('list-panes', '-t', current)).stdout.trim().split('\n').length;
+  assert.equal(await panes(), 2);
+  intervene = undefined;
+  assert.equal((await dispatch()).ok, true);
+  assert.equal(await panes(), 1);
+  setAction('close_window');
+  assert.equal((await dispatch()).code, 'last_window');
+  await raw('new-window', '-t', current);
+  await raw('new-session', '-ds', 'side');
+  intervene = () => raw('link-window', '-s', current, '-t', 'side:');
+  assert.equal((await dispatch()).code, 'stale_target');
+  assert.equal((await tmux.readContext(work)).windows.length, 2);
+  assert.equal((await dispatch()).code, 'linked_window');
+});
+
+test('FR-9/15: a custom tmux function is a scoped command with literal arguments', async t => {
+  const { tmux, raw } = await fixture(t);
+  await raw('-f', '/dev/null', 'new-session', '-ds', 'work');
+  await raw('new-session', '-ds', 'side');
+  const [work] = (await tmux.discover()).list.filter(session => session.name === 'work');
+  const custom = validateCustomFunction({ id: 'custom-title', label: 'Name',
+    command: "tmux rename-window \"café's work;\"" });
+  assert.equal(custom.ok, true, custom.message);
+  const { state, dispatch } = route(tmux, work, custom.definition.id);
+  state.functions.push(custom.definition);
+  const rename = await dispatch();
+  assert.equal(rename.ok, true, rename.message);
+  assert.equal((await raw('display-message', '-p', '-t', work.sessionId + ':', '#{window_name}')).stdout.trim(), "café's work;");
+  assert.notEqual((await raw('display-message', '-p', '-t', 'side:', '#{window_name}')).stdout.trim(), "café's work;");
+
+  assert.equal(validateCustomFunction({ id: 'custom-cross', label: 'Cross',
+    command: 'select-pane -t side:.0' }).ok, false);
+  await raw('new-session', '-d', '-s', 'grouped', '-t', 'work');
+  const result = await prepareMapping({ tmux, session: work, definition: find('new_window') });
+  assert.equal(result.ok, false);
+});
+
+test('FR-5: a custom Last Window function selects the prior window resolved at dispatch', async t => {
+  const { tmux, raw } = await fixture(t);
+  await raw('-f', '/dev/null', 'new-session', '-ds', 'work');
+  const [work] = (await tmux.discover()).list;
+  const first = (await tmux.readContext(work)).activeWindowId;
+  const create = async () => (await raw('new-window', '-d', '-P', '-F', '#{window_id}', '-t', work.sessionId + ':')).stdout.trim();
+  const second = await create();
+  const third = await create();
+  const select = id => raw('select-window', '-t', work.sessionId + ':' + id);
+  await select(third);
+  await select(first);
+  const { definition } = validateCustomFunction({ id: 'custom-last', label: 'Last', command: 'last-window' });
+  const { state, dispatch } = route({
+    ...tmux,
+    async runAction(argv) {
+      await select(second);
+      await select(first);
+      return tmux.runAction(argv);
+    },
+  }, work, definition.id);
+  state.functions.push(definition);
+  assert.equal((await dispatch()).ok, true);
+  assert.equal((await tmux.readContext(work)).activeWindowId, third);
+});
+
+test('FR-9: a pane moved to another session between lookup and execution cannot receive the gesture', async t => {
+  const { tmux, raw } = await fixture(t);
+  await raw('-f', '/dev/null', 'new-session', '-ds', 'work');
+  await raw('new-session', '-ds', 'side');
+  await raw('split-window', '-dh', '-t', 'work:');
+  const work = (await tmux.discover()).list.find(item => item.name === 'work');
+  const context = await tmux.readContext(work);
+  const destination = context.windows[0].panes.find(pane => !pane.active);
+  const before = await active(raw, 'side');
+  const { dispatch } = route({
+    ...tmux,
+    async runAction(argv) {
+      await raw('join-pane', '-dhs', destination.id, '-t', 'side:');
+      return tmux.runAction(argv);
+    },
+  }, work, 'next_pane');
+  assert.equal((await dispatch()).code, 'stale_target');
+  assert.equal(await active(raw, 'side'), before);
+});
+
+test('FR-5: a custom directional function resolves and pins an exact neighbor', async t => {
+  const { tmux, raw } = await fixture(t);
+  await raw('-f', '/dev/null', 'new-session', '-ds', 'work');
+  const [work] = (await tmux.discover()).list;
+  const current = work.sessionId + ':';
+  const left = await active(raw, work.sessionId);
+  await raw('split-window', '-h', '-t', current);
+  const { definition } = validateCustomFunction({ id: 'custom-left', label: 'Go left', command: 'select-pane -L' });
+  const plan = await prepareMapping({ tmux, session: work, definition });
+  assert.equal(plan.ok, true, plan.message);
+  assert.match(plan.argv.at(-1), new RegExp('\\.' + left + '$'));
+  const { state, dispatch } = route(tmux, work, definition.id);
+  state.functions.push(definition);
+  assert.equal((await dispatch()).ok, true);
+  assert.equal(await active(raw, work.sessionId), left);
+});
 
 test('launcher reuses the same tmux session and passes its socket to npm', async t => {
   const candidate = process.env.TMUX_TEST_BINARY || await resolveTmuxPath();

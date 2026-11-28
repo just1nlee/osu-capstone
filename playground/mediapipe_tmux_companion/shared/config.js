@@ -2,7 +2,6 @@ export const gestureLabels = Object.freeze([
   'Closed_Fist', 'Open_Palm', 'Pointing_Up', 'Thumb_Down', 'Thumb_Up', 'Victory', 'ILoveYou',
 ]);
 
-export const guardHoldMs = 1000;
 export const poseNames = Object.freeze({
   Closed_Fist: 'Closed fist', Open_Palm: 'Open palm', Pointing_Up: 'Pointing up', Thumb_Down: 'Thumb down',
   Thumb_Up: 'Thumb up', Victory: 'Victory', ILoveYou: 'I love you',
