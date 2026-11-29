@@ -8,7 +8,7 @@
   "engines": { "node": ">=22.12.0" },
   "scripts": {
     "start": "electron .",
-    "test": "node --test tests/session.test.cjs tests/config.test.mjs tests/commands.test.mjs tests/gesture-gate.test.mjs tests/dispatch.test.cjs tests/protocol.test.cjs",
+    "test": "node --test tests/session.test.cjs tests/config.test.mjs tests/functions.test.mjs tests/gesture-gate.test.mjs tests/dispatch.test.cjs tests/protocol.test.cjs",
     "test:tmux": "node --test tests/tmux.integration.test.cjs",
     "test:app": "electron tests/app.test.cjs",
     "test:app:ci": "electron tests/app.test.cjs --without-model"

@@ -80,9 +80,9 @@ async function run() {
   await once(webContents, 'did-finish-load');
   const evaluate = source => webContents.executeJavaScript(source);
   const state = () => evaluate('window.gestureCompanion.getState()');
-  const selectCommand = (gesture, command) => evaluate(
+  const selectAction = (gesture, actionId) => evaluate(
     '(() => { const row = document.querySelector("[data-gesture=' + gesture + '] select");' +
-    'row.value = ' + JSON.stringify(command) + '; row.dispatchEvent(new Event("change")); })()',
+    'row.value = ' + JSON.stringify(actionId) + '; row.dispatchEvent(new Event("change")); })()',
   );
   const click = selector => evaluate('document.querySelector(' + JSON.stringify(selector) + ').click()');
   const layout = () => raw('list-panes', '-s', '-t', '$0', '-F', '#{window_id} #{pane_id} #{pane_pid} #{pane_active}').trim();
@@ -113,27 +113,58 @@ async function run() {
   await evaluate('window.gestureCompanion.refreshSessions()');
   assert.equal((await state()).sessions.list.length, 2);
   assert.equal((await state()).sessions.targetToken, target);
-  await eventually(() => evaluate(
-    'Array.from(document.querySelector("[data-gesture=Thumb_Up] select").options).some(option => option.value === "move-pane")'
-  ), Boolean);
+  await eventually(() => evaluate('document.querySelectorAll("#session-tabs [role=tab]").length'), count => count === 2);
   assert.equal(await evaluate('document.querySelectorAll("[data-gesture]").length'), 7);
-  await selectCommand('Thumb_Up', 'move-pane');
-  await click('#save-mappings');
-  assert.match(await evaluate('document.querySelector("[data-gesture=Thumb_Up] .row-message").textContent'), /destination/i);
-  await evaluate([
-    'const destination = document.querySelector("[data-gesture=Thumb_Up] .command-field select");',
-    'destination.value = "next-window"; destination.dispatchEvent(new Event("input"));',
-    'undefined;',
-  ].join('\n'));
+  assert.equal(await evaluate('document.querySelector("[data-gesture=Thumb_Up] select option:checked").text'), 'No action');
+  const selectSession = name => evaluate(
+    'Array.from(document.querySelectorAll("#session-tabs [role=tab]")).find(tab => tab.textContent === '
+    + JSON.stringify(name) + ').click()',
+  );
+  const otherKey = (await state()).sessions.list.find(item => item.name === 'other').key;
+  const workKey = (await state()).sessions.selectedKey;
+
+  await click('#functions-tab');
+  assert.equal(await evaluate('document.querySelectorAll("#built-in-functions li").length'), 16);
+  assert.match(await evaluate('document.querySelector("#built-in-functions").textContent'), /split-window -h -t \{pane\}/);
+  await evaluate(`
+    (() => {
+      for (const [selector, value] of [['#function-name', 'Tile the window'], ['#function-command', 'tmux select-layout tiled']]) {
+        const input = document.querySelector(selector);
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+      }
+    })()
+  `);
+  await click('#save-function');
+  const withCustom = await eventually(state, value => value.functions.some(item => item.label === 'Tile the window'));
+  const customId = withCustom.functions.find(item => item.label === 'Tile the window').id;
+  await click('#mappings-tab');
+
   const beforeCheck = layout();
+  await selectAction('Thumb_Up', 'move_pane_next_window');
   await click('[data-gesture=Thumb_Up] .row-status button');
   await eventually(() => evaluate('document.querySelector("[data-gesture=Thumb_Up] .row-message").textContent'),
     text => text.includes('Ready for') && text.includes('→'));
   assert.equal(layout(), beforeCheck);
-  await selectCommand('Thumb_Up', 'select-pane');
+  await selectAction('Thumb_Up', 'next_pane');
   await click('#save-mappings');
-  await eventually(state, value => value.revision === 1);
-  assert.equal((await state()).mappings.gestures.Thumb_Up.binding.command, 'select-pane');
+  const savedWork = await eventually(state, value => value.profile.gestures.Thumb_Up.actionId === 'next_pane');
+  await selectSession('other');
+  await eventually(state, value => value.sessions.selectedKey === otherKey);
+  assert.deepEqual((await state()).profile.gestures.Thumb_Up, { actionId: null, enabled: false });
+  const staleSave = await evaluate('window.gestureCompanion.saveMappings(' + JSON.stringify({
+    targetToken: savedWork.sessions.targetToken, revision: savedWork.revision, gestures: savedWork.profile.gestures,
+  }) + ')');
+  assert.equal(staleSave.code, 'stale_target');
+  await selectAction('Thumb_Up', customId);
+  await click('#save-mappings');
+  await eventually(state, value => value.profile.gestures.Thumb_Up.actionId === customId);
+  await click('#session-enabled');
+  await eventually(state, value => value.profile.enabled === false);
+  assert.equal((await evaluate('window.gestureCompanion.setCameraEnabled(true)')).code, 'disabled_session');
+  await selectSession('work');
+  await eventually(state, value => value.sessions.selectedKey === workKey);
+  assert.deepEqual((await state()).profile.gestures.Thumb_Up, { actionId: 'next_pane', enabled: true });
   terminal = attachTerminal();
   await eventually(() => raw('list-clients', '-t', '$0', '-F', '#{client_name}').trim(), Boolean);
 
@@ -181,6 +212,7 @@ async function run() {
   const before = await evaluate('document.querySelector("#result-meta").textContent');
   const activeWork = () => raw('display-message', '-p', '-t', '$0:', '#{pane_id}').trim();
   const original = activeWork();
+  const otherLayout = raw('list-panes', '-s', '-t', '$1', '-F', '#{window_id} #{pane_id} #{pane_active}');
   await sleep(700);
   await evaluate('window.testPose = true');
   await eventually(activeWork, id => id !== original);
@@ -188,6 +220,7 @@ async function run() {
   // Hold past the cooldown and allow time for more frames on slower runners.
   await sleep(2000);
   assert.equal(activeWork(), focused, 'FR-5: a held pose must change focus once');
+  assert.equal(raw('list-panes', '-s', '-t', '$1', '-F', '#{window_id} #{pane_id} #{pane_active}'), otherLayout);
   await evaluate('window.testPose = false');
   await sleep(500);
   await evaluate('clearInterval(window.testPainter)');
@@ -197,21 +230,34 @@ async function run() {
   await eventually(() => evaluate('document.querySelector("#result-meta").textContent'), text => text !== before);
   await click('[data-gesture=Thumb_Up] [type=checkbox]');
   await click('#save-mappings');
-  await eventually(state, value => value.revision === 2);
-  const stored = JSON.parse(readFileSync(join(profile, 'gesture-mappings.v1.json'), 'utf8'));
-  assert.equal(stored.gestures.Thumb_Up.enabled, false);
-  assert.equal(stored.gestures.Thumb_Up.binding.command, 'select-pane');
+  await eventually(state, value => !value.profile.gestures.Thumb_Up.enabled);
+  const stored = JSON.parse(readFileSync(join(profile, 'gesture-mappings.v2.json'), 'utf8'));
+  assert.deepEqual(stored.profiles[workKey].gestures.Thumb_Up, { enabled: false, actionId: 'next_pane' });
+  assert.deepEqual(stored.profiles[otherKey].gestures.Thumb_Up, { enabled: true, actionId: customId });
+  assert.equal(stored.profiles[otherKey].enabled, false);
   const inactive = await evaluate(
     '(async () => { const api = window.gestureCompanion; const state = await api.getState();' +
     'return api.dispatchGesture({ gesture: "Thumb_Up", revision: state.revision, ' +
     'targetToken: state.sessions.targetToken, captureGeneration: state.camera.captureGeneration }); })()',
   );
   assert.equal(inactive.code, 'disabled_gesture');
-  await click('#close-lock');
-  await eventually(state, value => value.guardUnlocked === true);
+  await selectAction('Closed_Fist', 'close_pane');
+  await click('#save-mappings');
+  const closeState = await eventually(state, value => value.profile.gestures.Closed_Fist.actionId === 'close_pane');
+  const beforeClose = raw('list-panes', '-t', '$0:').trim().split('\n').length;
+  const closed = await evaluate('window.gestureCompanion.dispatchGesture(' + JSON.stringify({
+    gesture: 'Closed_Fist', revision: closeState.revision, targetToken: closeState.sessions.targetToken,
+    captureGeneration: closeState.camera.captureGeneration,
+  }) + ')');
+  assert.deepEqual(closed, { ok: true, command: 'Close Pane' });
+  assert.equal(raw('list-panes', '-t', '$0:').trim().split('\n').length, beforeClose - 1);
   window.hide();
-  await evaluate('window.gestureCompanion.setCameraEnabled(false)');
+  await selectSession('other');
+  await eventually(state, value => value.sessions.selectedKey === otherKey && !value.camera.enabled);
   await eventually(() => evaluate('window.testStream.getVideoTracks()[0].readyState'), value => value === 'ended');
+  await selectSession('work');
+  await eventually(state, value => value.sessions.selectedKey === workKey);
+  assert.equal((await state()).camera.enabled, false, 'selecting an enabled tab must not start capture');
   await evaluate('clearInterval(window.testPainter)');
   await evaluate('window.gestureCompanion.setCameraEnabled(true)');
   const oldCamera = (await eventually(state, value => value.camera.phase === 'on')).camera;
@@ -245,7 +291,7 @@ async function run() {
   await quit;
   assert.equal(raw('list-panes', '-t', '$1:', '-F', '#{pane_pid}').trim(), remaining);
   assert.match(raw('list-keys', '-T', 'prefix', 'c'), /new-window/);
-  console.log(`Electron companion (${withoutModel ? 'synthetic recognizer' : 'shared model'}) passed late discovery, stable session selection, guided move checks, mapping persistence, one-shot dispatch with the window hidden and a tmux terminal client attached, camera release, and tmux survival on quit.`);
+  console.log(`Electron companion (${withoutModel ? 'synthetic recognizer' : 'shared model'}) passed late discovery, session isolation, custom function creation, read-only move checks, mapping persistence, one-shot dispatch with the window hidden and a tmux terminal client attached, camera release, and tmux survival on quit.`);
 }
 
 function attachTerminal() {

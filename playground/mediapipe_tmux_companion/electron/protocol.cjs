@@ -33,7 +33,6 @@ const assets = new Map([
   ['/debug.js', ['renderer/debug.js', js]],
   ['/style.css', ['renderer/style.css', css]],
   ['/shared/config.js', ['shared/config.js', js]],
-  ['/shared/commands.js', ['shared/commands.js', js]],
   ['/vision/vision_bundle.mjs', [`${vision}/vision_bundle.mjs`, js]],
 ]);
 

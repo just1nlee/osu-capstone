@@ -3,7 +3,6 @@ import { gestureDefaults } from './gesture-gate.js';
 
 const stateLabels = {
   READY: 'Ready', CANDIDATE: 'Recognizing', COOLDOWN: 'Cooldown', WAIT_FOR_RELEASE: 'Waiting for release',
-  HOLDING: 'Holding gesture',
 };
 
 export function mountMediaPipeDebug(root, { onSetting } = {}) {

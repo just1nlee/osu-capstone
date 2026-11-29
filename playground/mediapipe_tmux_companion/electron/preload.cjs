@@ -1,8 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const actions = [
-  'getState', 'refreshSessions', 'selectSession', 'listCommands', 'saveMappings', 'checkMapping',
-  'setCameraEnabled', 'reportCameraStatus', 'setGuardUnlocked', 'dispatchGesture',
+  'getState', 'refreshSessions', 'selectSession', 'saveMappings', 'checkMapping',
+  'setSessionEnabled', 'saveFunction', 'deleteFunction',
+  'setCameraEnabled', 'reportCameraStatus', 'dispatchGesture',
 ];
 const api = Object.fromEntries(actions.map(name => [
   name, (...args) => ipcRenderer.invoke('companion:' + name, ...args),
