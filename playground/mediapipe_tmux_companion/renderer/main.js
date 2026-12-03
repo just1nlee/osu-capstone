@@ -2,6 +2,7 @@ import { createGestureCapture } from './gestures.js';
 import { createGestureDispatch } from './gesture-gate.js';
 import { mountMediaPipeDebug } from './debug.js';
 import { mountSettings } from './settings.js';
+import { mountTerminal } from './terminal.js';
 import { poseNames } from '/shared/config.js';
 
 const api = window.gestureCompanion;
@@ -9,6 +10,7 @@ const element = id => document.getElementById(id);
 const toggle = element('camera-toggle');
 const refresh = element('refresh-sessions');
 const settings = mountSettings(element('settings'), api, show);
+const terminal = mountTerminal(element('terminal-panel'), api, show);
 let state;
 let captureGeneration;
 let refreshing = false;
@@ -59,8 +61,9 @@ function show(next) {
   const previous = state;
   state = next;
   const { sessions, camera, windowVisible } = state;
-  debug.setVisible(windowVisible);
+  debug.setVisible(windowVisible && !element('mediapipe').hidden);
   settings.render(state);
+  terminal.render(state);
   if (previous && (previous.sessions.targetToken !== sessions.targetToken || previous.revision !== state.revision
       || previous.camera.enabled !== camera.enabled)) {
     gate.reset();
@@ -73,7 +76,7 @@ function show(next) {
   }
   const message = sessions.message || ({
     loading: 'Checking the tmux server.',
-    empty: 'No tmux sessions found. Start tmux in your terminal, then refresh.',
+    empty: 'No tmux sessions found. Create one here or refresh after starting tmux in your terminal.',
     ready: sessions.selectedKey ? '' : 'Select the session that should receive gestures.',
     lost: 'The selected session ended. Refresh or choose another session to resume gestures.',
   })[sessions.status];
@@ -87,6 +90,9 @@ function show(next) {
 
 api.onStateChanged(show);
 void api.getState().then(show);
+for (const tab of document.querySelectorAll('.settings-tabs [role="tab"]')) {
+  tab.addEventListener('click', () => debug.setVisible(Boolean(state?.windowVisible) && !element('mediapipe').hidden));
+}
 
 refresh.addEventListener('click', async () => {
   if (refreshing) return;
@@ -95,5 +101,52 @@ refresh.addEventListener('click', async () => {
     show(await api.refreshSessions());
   } finally { refreshing = refresh.disabled = false; }
 });
+
+const sessionDialog = element('new-session-dialog');
+const sessionForm = element('new-session-form');
+const sessionName = element('new-session-name');
+const sessionError = element('new-session-error');
+const create = element('new-session-create');
+const cancel = element('new-session-cancel');
+
+function clearSessionError() {
+  sessionError.textContent = '';
+  sessionName.removeAttribute('aria-invalid');
+}
+
+element('new-session').addEventListener('click', () => {
+  sessionForm.reset();
+  clearSessionError();
+  sessionDialog.showModal();
+});
+sessionName.addEventListener('input', clearSessionError);
+cancel.addEventListener('click', () => sessionDialog.close());
+sessionDialog.addEventListener('cancel', event => {
+  if (create.disabled) event.preventDefault();
+});
+sessionForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (create.disabled) return;
+  clearSessionError();
+  create.disabled = cancel.disabled = sessionName.readOnly = true;
+  let result;
+  try {
+    result = await api.createSession(sessionName.value);
+  } catch {
+    result = { ok: false, message: 'Could not create the tmux session.' };
+  } finally {
+    create.disabled = cancel.disabled = sessionName.readOnly = false;
+  }
+  if (result.ok) {
+    sessionDialog.close();
+    show(result);
+  } else {
+    sessionError.textContent = result.message;
+    if (['invalid_session_name', 'duplicate_session'].includes(result.code)) sessionName.setAttribute('aria-invalid', 'true');
+    sessionName.select();
+    sessionName.focus();
+  }
+});
+
 toggle.addEventListener('click', () => void api.setCameraEnabled(!state.camera.enabled));
 window.addEventListener('beforeunload', () => { if (capture.isActive()) capture.stop(); });

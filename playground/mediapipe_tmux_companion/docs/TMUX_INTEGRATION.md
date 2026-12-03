@@ -1,11 +1,11 @@
 # tmux integration
 
-The terminal emulator owns the interactive tmux client. tmux owns the server, windows, panes, shells, and keyboard bindings. The companion sends one-shot requests to the installed tmux CLI.
+Your terminal emulator and the companion each run an interactive tmux client. tmux owns the server, windows, panes, shells, and keyboard bindings. The companion also sends one-shot requests through the installed tmux CLI.
 
 ~~~text
-Terminal emulator ↔ interactive tmux client ↔ local tmux server
-                                                   ↑
-Webcam → renderer → gesture gate → Electron IPC → main → execFile(tmux, argv)
+Terminal emulator ↔ interactive tmux client ↔ tmux server
+xterm.js ↔ Electron IPC ↔ node-pty ↔ interactive tmux client ↔ same server
+Webcam → gesture gate → Electron IPC → execFile(tmux, argv) → same server
 ~~~
 
 ## Discovery and selection
@@ -23,13 +23,24 @@ The adapter clears inherited `TMUX` and `TMUX_PANE` and preserves `TMUX_TMPDIR`.
 
 | Discovery result | Companion behavior |
 | --- | --- |
+| Launcher requests a live session ID | Selects that session, even when other sessions exist. |
 | No session at startup | Shows an empty state. **Refresh sessions** supports starting tmux later. |
 | One session in the first nonempty list | Selects it automatically. |
 | Multiple sessions in the first nonempty list | Waits for an explicit tab selection, even if only one remains before you choose. |
 | A valid selection is renamed or another session appears | Retains the existing selection. |
 | An existing selection is lost because its session disappears, discovery fails, or the server restarts | Clears the target and requires a new explicit choice. |
 
-The companion refreshes the selected session every three seconds. Attached and detached sessions both appear as tabs. Closing the terminal can leave a detached session alive, so ordinary gesture commands remain eligible. Ending the session makes its identity invalid. Quitting the companion leaves tmux running.
+The companion refreshes the selected session every three seconds. Both attached and detached sessions appear as tabs. Closing an attached terminal can leave the session running, so ordinary gesture commands remain eligible.
+
+## Embedded terminal and session lifecycle
+
+The [launcher](../start-companion.sh) accepts an optional session name, defaults to `work`, and looks up the exact name on `gesture-demo`. It passes the session ID as `TMUX_COMPANION_SESSION_ID` and attaches the outside terminal by that same ID. When the launcher starts a second Electron instance, the original instance receives the requested socket and ID and handles the switch. A plain `npm start` brings the running instance forward with its current selection.
+
+The [embedded terminal](../electron/terminal.cjs) attaches a `tmux attach-session` client to the selected tab's session. Both clients see the same pane processes and layout while attached to the same session. tmux handles window sizing for multiple clients. The companion's client detaches when its window hides or minimizes, the rendering process shuts down, or another session is selected. Reopening the window attaches a new client to the selected session.
+
+**New session** starts a detached session on the configured server, starting that server when necessary. tmux rejects duplicate names. On success, the companion uses the returned ID to select the new session and attach its embedded terminal. Outside tmux clients retain their current session.
+
+**End session** asks for confirmation and calls `kill-session` after tmux rechecks the server and session identity. It ends that session, detaches affected clients, and stops programs in windows belonging only to it. The app refreshes its session list and clears the target. A normal detach or app quit leaves the session available for reattachment.
 
 ## Command dispatch
 

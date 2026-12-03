@@ -46,11 +46,65 @@ button:disabled, select:disabled { opacity: .62; cursor: default; }
 .session-message:empty { display: none; }
 .session-message { flex: 0 0 100%; min-height: 1.4em; color: #3d5873; }
 
+#new-session-dialog {
+  width: min(400px, calc(100% - 32px));
+  padding: 22px;
+  color: #172b43;
+  background: #f8faff;
+  border: 1px solid #acbdce;
+  border-radius: 8px;
+}
+#new-session-dialog::backdrop { background: rgb(23 35 48 / 55%); }
+#new-session-form { display: grid; gap: 8px; }
+#new-session-title { margin-bottom: 6px; }
+#new-session-error { color: #8d3541; font-size: 13px; }
+#new-session-error:empty { display: none; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+
 body { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
-.workspace { min-height: 0; display: grid; grid-template-columns: minmax(0, .93fr) minmax(0, 1.07fr); }
+.workspace { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(384px, 38%); }
 .panel { min-width: 0; overflow: auto; padding: 22px 24px 28px; }
-#mediapipe { background: #edf2f8; border-right: 1px solid #bdd0e2; }
-#settings { display: flex; flex-direction: column; overflow: hidden; background: #f8faff; }
+#settings { display: flex; flex-direction: column; overflow: hidden; background: #f8faff; border-left: 1px solid #b3c5d6; }
+#terminal-panel { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-width: 0; min-height: 0; background: #172330; }
+.terminal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  padding: 6px 14px;
+  background: #223447;
+  border-bottom: 1px solid #3a5066;
+}
+#terminal-title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #e9f0f6;
+  font: 600 13px/1.5 ui-monospace, monospace;
+}
+.terminal-toolbar .danger { background: transparent; color: #ffcad0; border-color: #8f5b67; font-size: 12px; }
+.terminal-toolbar .danger:hover:enabled { background: #523344; }
+#terminal-error { color: #ffcad0; padding: 5px 14px; font-size: 12px; }
+#terminal-error:empty { padding: 0; }
+.terminal-frame { position: relative; min-height: 0; }
+#terminal-viewport { position: absolute; inset: 10px 12px; overflow: hidden; }
+.terminal-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 18px;
+  text-align: center;
+  color: #c9d9e5;
+  background: #172330;
+}
+.terminal-placeholder button { background: #223447; border-color: #526e87; color: #e9f0f6; }
+.terminal-placeholder button:hover { background: #304b63; }
 .camera-preview {
   position: relative;
   display: grid;
@@ -106,7 +160,8 @@ pre {
   body { height: auto; }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .panel { overflow: visible; }
-  #mediapipe { border-right: 0; border-bottom: 1px solid #bdd0e2; }
+  #terminal-panel { height: clamp(280px, 52vh, 520px); }
+  #settings { border-left: 0; border-top: 1px solid #b3c5d6; }
 }
 
 .settings-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid #c3d2e2; }
