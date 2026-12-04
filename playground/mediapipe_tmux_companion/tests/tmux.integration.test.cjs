@@ -40,6 +40,27 @@ test('discovery never starts a server and discovers existing sessions after refr
   assert.equal(context.windows.find(row => row.active).linkedSessions, 1);
 });
 
+test('creates a named session on an empty socket and rejects duplicates without replacing it', async t => {
+  const { tmux, raw, socket } = await fixture(t);
+  await assert.rejects(tmux.createSession('   '), { code: 'invalid_session_name' });
+  await assert.rejects(tmux.createSession('invalid:name'), { code: 'invalid_session_name' });
+  await assert.rejects(access(socket), { code: 'ENOENT' });
+  const id = await tmux.createSession('work space');
+  const pane = async () => (await raw('list-panes', '-t', id + ':', '-F', '#{pane_pid}')).stdout;
+  const originalPane = await pane();
+  await assert.rejects(tmux.createSession('work space'), { code: 'duplicate_session' });
+  assert.equal(await pane(), originalPane);
+  const results = await Promise.allSettled([tmux.createSession('side'), tmux.createSession('side')]);
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  assert.equal(results.find(result => result.status === 'rejected').reason.code, 'duplicate_session');
+  const literal = 'literal #{pid};';
+  await tmux.createSession(literal);
+  await assert.rejects(tmux.createSession(literal), { code: 'duplicate_session' });
+  const { list } = await tmux.discover();
+  assert.deepEqual(list.map(row => row.name).sort(), [literal, 'side', 'work space']);
+  assert.equal(list.find(row => row.name === 'work space').sessionId, id);
+});
+
 const { builtInFunctions, validateCustomFunction } = require('../shared/functions.js');
 const { createDispatcher, prepareMapping } = require('../electron/dispatch.cjs');
 
@@ -255,7 +276,22 @@ test('FR-5: a custom directional function resolves and pins an exact neighbor', 
   assert.equal(await active(raw, work.sessionId), left);
 });
 
-test('launcher reuses the same tmux session and passes its socket to npm', async t => {
+test('ending a session checks its identity and leaves other sessions intact', async t => {
+  const { tmux, raw } = await fixture(t);
+  await raw('-f', '/dev/null', 'new-session', '-ds', 'work');
+  await raw('new-session', '-ds', 'keep');
+  const target = (await tmux.discover()).list.find(item => item.name === 'work');
+  await assert.rejects(tmux.endSession({ ...target, created: String(Number(target.created) + 1) }),
+    { code: 'stale_target' });
+  assert.equal((await tmux.discover()).list.length, 2);
+  await tmux.endSession(target);
+  const { list } = await tmux.discover();
+  assert.deepEqual(list.map(item => item.name), ['keep']);
+  await tmux.endSession(list[0]);
+  assert.equal((await tmux.discover()).status, 'empty');
+});
+
+test('launcher reuses the exact default or named session and passes its ID and socket to npm', async t => {
   const candidate = process.env.TMUX_TEST_BINARY || await resolveTmuxPath();
   const binary = candidate === 'tmux' ? (await exec('which', ['tmux'])).stdout.trim() : resolve(candidate);
   const folder = await mkdtemp('/tmp/companion-launch-');
@@ -289,13 +325,18 @@ test('launcher reuses the same tmux session and passes its socket to npm', async
   await writeFile(join(folder, 'npm'), [
     '#!/bin/sh',
     'echo "startup log"',
-    'printf "%s|%s|%s|%s\\n" "$PWD" "$1" "$TMUX_COMPANION_SOCKET_NAME" "${TMUX_COMPANION_SOCKET_PATH-unset}" >> "$TMPDIR/npm-launches"',
+    'printf "%s|%s|%s|%s|%s\\n" "$PWD" "$1" "$TMUX_COMPANION_SOCKET_NAME" "${TMUX_COMPANION_SOCKET_PATH-unset}" "$TMUX_COMPANION_SESSION_ID" >> "$TMPDIR/npm-launches"',
     '',
   ].join('\n'), { mode: 0o700 });
 
-  let pane;
-  for (const count of [1, 2]) {
-    await exec(launcher, [], { cwd: folder, env, timeout: 4000 });
+  const panes = new Map();
+  const expectedLaunches = [];
+  const ids = { work: '$0', 'demo session': '$1', 'literal #{pid};': '$2' };
+  for (const args of [[], ['demo session'], ['demo session'], ['literal #{pid};'], ['literal #{pid};'], []]) {
+    const [name = 'work'] = args;
+    const id = ids[name];
+    expectedLaunches.push(dirname(launcher) + '|start|gesture-demo|unset|' + id);
+    await exec(launcher, args, { cwd: folder, env, timeout: 4000 });
     const launchesPath = join(folder, 'npm-launches');
     let launches = [];
     for (let attempt = 0; attempt < 80; attempt++) {
@@ -304,17 +345,18 @@ test('launcher reuses the same tmux session and passes its socket to npm', async
         throw error;
       });
       launches = log.trim().split('\n').filter(Boolean);
-      if (launches.length === count) break;
+      if (launches.length === expectedLaunches.length) break;
       await delay(25);
     }
-    assert.deepEqual(launches, Array(count).fill(dirname(launcher) + '|start|gesture-demo|unset'));
-    assert.equal(await readFile(join(folder, 'attach-args'), 'utf8'), '-L\ngesture-demo\nattach-session\n-t\n=work\n');
-    const sessions = await raw('list-sessions', '-F', '#{session_id} #{session_name}');
-    assert.equal(sessions.stdout, '$0 work\n');
-    const current = (await raw('list-panes', '-t', '=work:', '-F', '#{pane_pid}')).stdout.trim();
+    assert.deepEqual(launches, expectedLaunches);
+    assert.equal(await readFile(join(folder, 'attach-args'), 'utf8'), '-L\ngesture-demo\nattach-session\n-t\n' + id + '\n');
+    const current = (await raw('list-panes', '-t', id + ':', '-F', '#{pane_pid}')).stdout.trim();
     assert.match(current, /^\d+$/);
-    if (pane) assert.equal(current, pane);
-    pane = current;
+    if (panes.has(id)) assert.equal(current, panes.get(id));
+    panes.set(id, current);
   }
+  const sessions = await raw('list-sessions', '-F', '#{session_id} #{session_name}');
+  assert.deepEqual(sessions.stdout.trim().split('\n').sort(), ['$0 work', '$1 demo session', '$2 literal #{pid};']);
+  await assert.rejects(exec(launcher, ['one', 'two'], { cwd: folder, env, timeout: 4000 }), { code: 2 });
   assert.equal(await readFile(join(folder, 'tmux-companion.log'), 'utf8'), 'startup log\n');
 });

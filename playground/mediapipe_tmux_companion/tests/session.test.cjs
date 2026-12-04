@@ -5,6 +5,24 @@ const { createSessionSelection } = require('../electron/session-selection.cjs');
 const row = (key, name = key) => ({ key, name, attachedClients: 0 });
 const snapshot = (...list) => ({ status: list.length ? 'ready' : 'empty', list });
 
+test('an explicit launcher target selects that session even when other sessions exist', () => {
+  const selection = createSessionSelection();
+  const work = { ...row('first', 'work'), sessionId: '$0' };
+  const demo = { ...row('second', 'demo'), sessionId: '$1' };
+  selection.applyDiscovery(snapshot(work, demo), '$1');
+  assert.equal(selection.target(), demo);
+  const target = selection.snapshot().targetToken;
+  selection.applyDiscovery(snapshot(work, demo), '$1');
+  assert.equal(selection.snapshot().targetToken, target);
+});
+
+test('a vanished launcher target never falls back to the sole other session', () => {
+  const selection = createSessionSelection();
+  selection.applyDiscovery(snapshot({ ...row('first'), sessionId: '$0' }), '$1');
+  assert.equal(selection.snapshot().selectedKey, null);
+  assert.equal(selection.snapshot().status, 'lost');
+});
+
 test('zero sessions can be refreshed into one automatic selection', () => {
   const selection = createSessionSelection();
   assert.equal(selection.applyDiscovery(snapshot()).status, 'empty');

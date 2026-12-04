@@ -81,15 +81,58 @@ function createTmuxClient({ binary, socketArgs }) {
     }
   }
 
-  async function readContext(session, signal) {
-    async function verifyIdentity() {
-      if (!(await discover(signal)).list.some(row => row.key === session.key)) {
-        throw failure('stale_target', 'The selected tmux session is no longer available.');
-      }
+  async function createSession(name) {
+    if (typeof name !== 'string' || !name.trim()) throw failure('invalid_session_name', 'Enter a session name.');
+    if (/[.:\p{Cc}]/u.test(name)) {
+      throw failure('invalid_session_name', 'Session names cannot contain periods, colons, or control characters.');
     }
+    // tmux expands formats in session names even when it receives a literal argv entry.
+    const format = escape(name.replaceAll('#', '##'));
+    try {
+      // Creating a session is allowed to start the configured server.
+      const { stdout } = await execute(binary, ['-u', ...socketArgs, 'new-session', '-d', '-P', '-F', '#{session_id}', '-s', format]);
+      const id = stdout.trim();
+      if (!idPattern.test(id)) throw failure('tmux_format', 'tmux did not return the new session ID. Refresh sessions.');
+      return id;
+    } catch (error) {
+      if (error.code === 'tmux_error' && error.message.startsWith('duplicate session:')) {
+        throw failure('duplicate_session', `A session named “${name}” already exists. Choose a different name.`);
+      }
+      throw error;
+    }
+  }
+
+  async function verifyIdentity(session, signal) {
+    if (!(await discover(signal)).list.some(row => row.key === session.key)) {
+      throw failure('stale_target', 'The selected tmux session is no longer available.');
+    }
+  }
+
+  async function terminalCommand(session) {
+    await verifyIdentity(session);
+    const env = { ...process.env };
+    delete env.TMUX;
+    delete env.TMUX_PANE;
+    return { binary, args: ['-N', '-u', ...socketArgs, 'attach-session', '-E', '-t', session.sessionId], env };
+  }
+
+  async function endSession({ sessionId, pid, start, created }) {
+    if (!idPattern.test(sessionId) || ![pid, start, created].every(value => digits.test(value ?? ''))) {
+      throw failure('stale_target', 'The selected tmux session is invalid.');
+    }
+    const format = [['session_id', sessionId], ['pid', pid], ['start_time', start], ['session_created', created]]
+      .map(([field, value]) => `#{==:#{${field}},${value}}`)
+      .reduce((left, right) => `#{&&:${left},${right}}`);
+    const stale = 'The selected tmux session is no longer available.';
+    const { stdout } = await run(['if-shell', '-F', '-t', sessionId + ':', format,
+      `kill-session -t '${sessionId}'`, `display-message -p '${stale}'`]);
+    if (stdout.trim() === stale) throw failure('stale_target', stale);
+  }
+
+  async function readContext(session, signal) {
     const { sessionId, pid, start, created } = session;
     if (!idPattern.test(sessionId)) throw failure('stale_target', 'The selected tmux session is invalid.');
-    await verifyIdentity();
+    await verifyIdentity(session, signal);
     const { stdout: windowOutput } = await run(['list-windows', '-t', sessionId, '-F',
       '#{window_id}\t#{window_index}\t#{window_active}\t#{window_linked_sessions}\t#{session_grouped}\t#{window_last_flag}\t#{window_zoomed_flag}'], signal);
     const { stdout: paneOutput } = await run(['list-panes', '-s', '-t', sessionId, '-F',
@@ -113,7 +156,7 @@ function createTmuxClient({ binary, socketArgs }) {
         || window.panes.some(pane => !panePattern.test(pane.id) || !Number.isInteger(pane.index)))) {
       throw failure('stale_target', 'The tmux layout changed. Try again.');
     }
-    await verifyIdentity();
+    await verifyIdentity(session, signal);
     const [current] = active;
     return {
       sessionId, pid, start, created, activeWindowId: current.id,
@@ -138,7 +181,7 @@ function createTmuxClient({ binary, socketArgs }) {
     return (await run(argv.map(escape), signal)).stdout;
   }
 
-  return { discover, readContext, readDirectionalPane, runAction };
+  return { discover, createSession, readContext, readDirectionalPane, runAction, terminalCommand, endSession };
 }
 
 module.exports = { socketArgsFrom, resolveTmuxPath, createTmuxClient, failure };

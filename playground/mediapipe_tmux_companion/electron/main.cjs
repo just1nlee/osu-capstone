@@ -1,10 +1,12 @@
-const { app, BrowserWindow, ipcMain, Menu, nativeImage, powerMonitor, protocol, session, systemPreferences, Tray } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, protocol, session, systemPreferences, Tray } = require('electron');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { scheme, appUrl, createAssetHandler, allowsVideoCapture } = require('./protocol.cjs');
 const { createTmuxClient, socketArgsFrom, resolveTmuxPath } = require('./tmux.cjs');
 const { createSessionSelection } = require('./session-selection.cjs');
 const { openSettings } = require('./settings.cjs');
 const { createDispatcher, prepareMapping } = require('./dispatch.cjs');
+const { createTerminal, validSize } = require('./terminal.cjs');
 
 protocol.registerSchemesAsPrivileged([{
   scheme, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
@@ -13,24 +15,40 @@ app.setName('MediaPipe tmux Companion');
 
 const fail = (code, message) => ({ ok: false, code, message });
 const failureResult = error => fail(error.code || 'unexpected', error.message || 'An unexpected error occurred.');
+const validSessionId = id => typeof id === 'string' && /^\$\d+$/.test(id);
+const validAttachmentId = id => typeof id === 'string' && /^[\da-f-]{36}$/.test(id);
+const launchOptions = {
+  TMUX_COMPANION_SOCKET_NAME: process.env.TMUX_COMPANION_SOCKET_NAME,
+  TMUX_COMPANION_SOCKET_PATH: process.env.TMUX_COMPANION_SOCKET_PATH,
+  TMUX_COMPANION_SESSION_ID: process.env.TMUX_COMPANION_SESSION_ID,
+};
+let pendingRelaunch, handleRelaunch;
 
 async function start() {
-  const selection = createSessionSelection();
+  let selection = createSessionSelection();
   const settings = await openSettings(app.getPath('userData'));
-  let tmux;
-  let refreshPending;
+  let connection = { options: launchOptions };
   let window, tray;
   let quitting = false;
   let sequence = 0;
+  let terminalRequest = 0;
+  let endingSession = false;
   let camera = { enabled: false, captureGeneration: 0, phase: 'off' };
 
-  const isContent = contents => contents && window && contents === window.webContents
-    && !contents.isDestroyed() && contents.getURL() === appUrl;
+  const liveWindow = () => window && !window.isDestroyed();
+  const windowVisible = () => Boolean(liveWindow() && window.isVisible() && !window.isMinimized());
+  const isContent = contents => contents && liveWindow() && !contents.isDestroyed()
+    && contents === window.webContents && contents.getURL() === appUrl;
+  function sendToRenderer(channel, payload) {
+    const contents = liveWindow() && window.webContents;
+    if (isContent(contents)) contents.send(channel, payload);
+  }
   const snapshot = () => ({
     ...settings.read(selection.snapshot().selectedKey),
     sessions: selection.snapshot(), camera, sequence,
-    windowVisible: Boolean(window?.isVisible() && !window.isMinimized()),
+    windowVisible: windowVisible(),
   });
+  const terminal = createTerminal(event => sendToRenderer('companion:terminalEvent', event));
 
   function openWindow() {
     if (window.isMinimized()) window.restore();
@@ -54,8 +72,9 @@ async function start() {
   function publish() {
     sequence++;
     const state = snapshot();
-    if (isContent(window?.webContents)) window.webContents.send('companion:stateChanged', state);
-    if (tray) updateTray();
+    terminal.reconcile(state.sessions.targetToken, state.windowVisible);
+    sendToRenderer('companion:stateChanged', state);
+    if (tray && !tray.isDestroyed()) updateTray();
     return state;
   }
 
@@ -85,34 +104,47 @@ async function start() {
     return { ok: true };
   }
 
-  async function getTmux() {
-    if (!tmux) {
-      const socketArgs = socketArgsFrom(process.env);
-      const binary = await resolveTmuxPath();
-      tmux = createTmuxClient({ binary, socketArgs });
-    }
-    return tmux;
+  function getTmux(source = connection) {
+    source.tmux ??= (async () => {
+      const socketArgs = socketArgsFrom(source.options);
+      return createTmuxClient({ binary: await resolveTmuxPath(), socketArgs });
+    })();
+    return source.tmux;
   }
 
-  function refreshSessions() {
-    if (refreshPending) return refreshPending;
-    refreshPending = (async () => {
+  function refreshSessions(preferredId) {
+    const source = connection;
+    if (source.refreshPending) return source.refreshPending;
+    source.refreshPending = (async () => {
       let result;
       try {
-        result = await (await getTmux()).discover();
+        result = await (await getTmux(source)).discover();
       } catch (error) {
-        if (error.code === 'tmux_missing') tmux = undefined;
+        if (error.code === 'tmux_missing') source.tmux = undefined;
         result = { status: 'error', list: [], message: failureResult(error).message };
       }
-      selection.applyDiscovery(result);
-      if (!sessionAllowsGestures()) setCamera(false);
+      if (source !== connection) return { ok: true, ...snapshot() };
+      const launchId = source.options.TMUX_COMPANION_SESSION_ID;
+      const requested = preferredId ?? (!source.appliedLaunch && validSessionId(launchId) ? launchId : undefined);
+      const before = selection.snapshot().targetToken;
+      selection.applyDiscovery(result, requested);
+      if (result.status !== 'error') source.appliedLaunch = true;
+      if (!sessionAllowsGestures() || (requested && before !== selection.snapshot().targetToken)) setCamera(false);
       return { ok: true, ...publish() };
-    })().finally(() => { refreshPending = undefined; });
-    return refreshPending;
+    })().finally(() => { source.refreshPending = undefined; });
+    return source.refreshPending;
+  }
+
+  async function createSession(name) {
+    const source = connection;
+    const id = await (await getTmux(source)).createSession(name);
+    await source.refreshPending;
+    if (source !== connection) return { ok: true, ...snapshot() };
+    return refreshSessions(id);
   }
 
   const dispatcher = createDispatcher({
-    getState: snapshot, getSession: selection.target,
+    getState: snapshot, getSession: () => selection.target(),
     tmux: {
       readContext: async (...args) => (await getTmux()).readContext(...args),
       readDirectionalPane: async (...args) => (await getTmux()).readDirectionalPane(...args),
@@ -125,6 +157,48 @@ async function start() {
     return current && current === targetToken ? selectedKey : null;
   }
 
+  async function openTerminal({ targetToken, id, cols, rows } = {}) {
+    if (!validAttachmentId(id) || !validSize(cols, rows)) return fail('invalid_input', 'Invalid terminal dimensions or connection.');
+    const current = () => !quitting && selectedSession(targetToken) && windowVisible();
+    if (!current()) return fail('stale_target', 'Select a visible tmux session to attach the terminal.');
+    const request = ++terminalRequest;
+    const target = selection.target();
+    const command = await (await getTmux()).terminalCommand(target);
+    if (request !== terminalRequest || !current()) return fail('stale_target', 'The terminal selection changed.');
+    terminal.start(command, { token: targetToken, id, cols, rows });
+    return { ok: true };
+  }
+
+  async function endSession({ targetToken } = {}) {
+    const target = selectedSession(targetToken) && selection.target();
+    if (!target) return fail('stale_target', 'Select the tmux session you want to end.');
+    if (endingSession) return fail('busy', 'A session confirmation is already open.');
+    endingSession = true;
+    try {
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'warning',
+        message: `End tmux session “${target.name}”?`,
+        detail: 'This detaches both terminals and ends programs in panes that belong only to this session.',
+        buttons: ['Cancel', 'End session'],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (response !== 1) return { ok: true, cancelled: true };
+      const source = connection;
+      const tmux = await getTmux(source);
+      if (!selectedSession(targetToken)) return fail('stale_target', 'The selected session changed.');
+      await tmux.endSession(target);
+      // An in-progress discovery may have listed the session before it ended.
+      await source.refreshPending;
+      return await refreshSessions();
+    } catch (error) {
+      await refreshSessions();
+      throw error;
+    } finally {
+      endingSession = false;
+    }
+  }
+
   async function saveAndPublish(update) {
     const result = await update;
     if (!result.ok) return result;
@@ -134,7 +208,22 @@ async function start() {
 
   const handlers = {
     getState: () => ({ ok: true, ...snapshot() }),
-    refreshSessions,
+    refreshSessions: () => refreshSessions(),
+    createSession,
+    openTerminal,
+    endSession,
+    terminalInput(request) {
+      if (!validAttachmentId(request?.id) || typeof request.data !== 'string') {
+        return fail('invalid_input', 'Invalid terminal input.');
+      }
+      terminal.input(request);
+      return { ok: true };
+    },
+    resizeTerminal(request) {
+      if (!validAttachmentId(request?.id) || !validSize(request.cols, request.rows)) return fail('invalid_input', 'Invalid terminal dimensions.');
+      terminal.resize(request);
+      return { ok: true };
+    },
     selectSession(key) {
       if (typeof key !== 'string' || !selection.select(key)) {
         return fail('stale_target', 'Refresh the session list and select an available session.');
@@ -199,7 +288,7 @@ async function start() {
 
   window = new BrowserWindow({
     title: 'MediaPipe tmux Companion',
-    width: 1080, height: 800, minWidth: 460, minHeight: 440, show: false,
+    width: 1220, height: 800, minWidth: 460, minHeight: 440, show: false,
     backgroundColor: '#e7edf4',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -209,10 +298,16 @@ async function start() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
-    if (isMainFrame && !isSameDocument) setCamera(false);
+    if (isMainFrame && !isSameDocument) {
+      terminalRequest++;
+      terminal.stop();
+      setCamera(false);
+    }
   });
   window.webContents.on('will-attach-webview', event => event.preventDefault());
   window.webContents.on('render-process-gone', () => {
+    terminalRequest++;
+    terminal.stop();
     setCamera(false);
     if (!quitting) void window.loadURL(appUrl);
   });
@@ -221,12 +316,31 @@ async function start() {
     event.preventDefault();
     window.hide();
   });
+  window.on('closed', terminal.stop);
   for (const event of ['hide', 'show', 'minimize', 'restore']) window.on(event, publish);
   window.once('ready-to-show', () => window.show());
   tray = new Tray(nativeImage.createEmpty());
   updateTray();
 
-  app.on('second-instance', openWindow);
+  handleRelaunch = options => {
+    const requested = options?.TMUX_COMPANION_SESSION_ID;
+    if (validSessionId(requested)) {
+      const name = options.TMUX_COMPANION_SOCKET_NAME;
+      const path = options.TMUX_COMPANION_SOCKET_PATH;
+      if ((name === undefined || typeof name === 'string') && (path === undefined || typeof path === 'string')) {
+        const sameTarget = name === connection.options.TMUX_COMPANION_SOCKET_NAME
+          && path === connection.options.TMUX_COMPANION_SOCKET_PATH && requested === selection.target()?.sessionId;
+        connection = { options };
+        if (!sameTarget) {
+          selection = createSessionSelection();
+          setCamera(false);
+          publish();
+        }
+        void refreshSessions();
+      }
+    }
+    openWindow();
+  };
   app.on('activate', openWindow);
   app.on('window-all-closed', () => {});
   const timer = setInterval(() => {
@@ -235,17 +349,28 @@ async function start() {
   for (const event of ['lock-screen', 'suspend', 'user-did-resign-active']) {
     powerMonitor.on(event, () => setCamera(false));
   }
-  app.on('before-quit', () => {
+  app.on('before-quit', event => {
+    if (quitting) return;
     quitting = true;
     clearInterval(timer);
+    const draining = terminal.drain();
     setCamera(false);
+    if (draining) {
+      event.preventDefault();
+      void Promise.race([draining, delay(1000, undefined, { ref: false })]).then(() => app.quit());
+    }
   });
 
   await window.loadURL(appUrl);
+  if (pendingRelaunch) handleRelaunch(pendingRelaunch);
   void refreshSessions();
 }
 
-if (app.requestSingleInstanceLock()) {
+if (app.requestSingleInstanceLock(launchOptions)) {
+  app.on('second-instance', (_event, _argv, _cwd, options) => {
+    if (handleRelaunch) handleRelaunch(options);
+    else pendingRelaunch = options;
+  });
   app.whenReady().then(start).catch(error => {
     console.error(error);
     app.exit(1);

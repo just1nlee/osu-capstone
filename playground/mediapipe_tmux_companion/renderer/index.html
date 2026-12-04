@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MediaPipe tmux Companion</title>
+  <link rel="stylesheet" href="/xterm/xterm.css">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/main.js"></script>
 </head>
@@ -12,6 +13,7 @@
     <h1>Gesture companion</h1>
     <div class="session-tools">
       <button id="refresh-sessions" type="button">Refresh sessions</button>
+      <button id="new-session" type="button">New session</button>
     </div>
     <div class="camera-tools">
       <output id="camera-status" aria-live="polite">Camera off</output>
@@ -19,9 +21,40 @@
     </div>
     <p id="session-message" class="session-message" role="status"></p>
   </header>
+  <dialog id="new-session-dialog" aria-labelledby="new-session-title">
+    <form id="new-session-form">
+      <h2 id="new-session-title">New tmux session</h2>
+      <label for="new-session-name">Session name</label>
+      <input id="new-session-name" type="text" autocomplete="off" spellcheck="false" required autofocus aria-describedby="new-session-error">
+      <p id="new-session-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="new-session-cancel" type="button">Cancel</button>
+        <button id="new-session-create" type="submit" class="primary">Create session</button>
+      </div>
+    </form>
+  </dialog>
   <main class="workspace">
-    <section id="mediapipe" class="panel" aria-labelledby="mediapipe-heading">
-      <h2 id="mediapipe-heading">MediaPipe</h2>
+    <section id="terminal-panel" aria-label="tmux terminal">
+      <div class="terminal-toolbar">
+        <h2 id="terminal-title">tmux</h2>
+        <button id="end-session" class="danger" type="button" disabled>End session</button>
+      </div>
+      <p id="terminal-error" role="alert"></p>
+      <div class="terminal-frame">
+        <div id="terminal-viewport"></div>
+        <div id="terminal-placeholder" class="terminal-placeholder">
+          <p id="terminal-status" role="status">Checking for tmux sessions.</p>
+          <button id="attach-terminal" type="button" hidden>Attach terminal</button>
+        </div>
+      </div>
+    </section>
+    <section id="settings" class="panel" aria-label="Companion settings">
+      <div class="settings-tabs" role="tablist" aria-label="Settings views">
+        <button id="mappings-tab" role="tab" type="button" aria-controls="mappings-view" aria-selected="true">Gesture mappings</button>
+        <button id="functions-tab" role="tab" type="button" aria-controls="functions-view" aria-selected="false" tabindex="-1">Function Manager</button>
+        <button id="mediapipe-tab" role="tab" type="button" aria-controls="mediapipe" aria-selected="false" tabindex="-1">MediaPipe</button>
+      </div>
+      <section id="mediapipe" class="settings-view" role="tabpanel" aria-labelledby="mediapipe-tab" hidden>
         <div class="camera-preview">
           <video id="gesture-video" autoplay playsinline muted aria-label="Local camera preview"></video>
           <span id="preview-placeholder">Camera is off</span>
@@ -61,12 +94,7 @@
           <p>Latest 100 entries, newest first</p>
           <pre id="diagnostic-log" tabindex="0">No events yet.</pre>
         </div>
-    </section>
-    <section id="settings" class="panel" aria-label="Companion settings">
-      <div class="settings-tabs" role="tablist" aria-label="Settings views">
-        <button id="mappings-tab" role="tab" type="button" aria-controls="mappings-view" aria-selected="true">Gesture mappings</button>
-        <button id="functions-tab" role="tab" type="button" aria-controls="functions-view" aria-selected="false" tabindex="-1">Function Manager</button>
-      </div>
+      </section>
       <div id="mappings-view" class="settings-view" role="tabpanel" aria-labelledby="mappings-tab">
         <div id="session-tabs" class="session-tabs" role="tablist" aria-label="tmux sessions" hidden></div>
         <p id="session-tab-message" class="settings-message" role="status"></p>
