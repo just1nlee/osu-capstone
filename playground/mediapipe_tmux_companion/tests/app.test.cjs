@@ -59,13 +59,13 @@ const watchdog = setTimeout(() => {
   finish(1);
 }, 40000);
 
-async function eventually(read, predicate) {
+async function eventually(read, predicate, message = 'The companion did not reach the expected state.') {
   for (let attempt = 0; attempt < 100; attempt++) {
     const value = await read();
     if (predicate(value)) return value;
     await sleep(100);
   }
-  throw new Error('The companion did not reach the expected state.');
+  throw new Error(message);
 }
 
 async function run() {
@@ -157,7 +157,9 @@ async function run() {
   terminal.stdout.on('data', data => { outsideOutput = (outsideOutput + data.toString()).slice(-16384); });
   await eventually(() => raw('list-clients', '-t', '$0', '-F', '#{client_name}').trim().split('\n').length, count => count === 2);
   terminal.stdin.write('printf "external-%s\\n" terminal-ready\r');
-  await eventually(terminalText, text => text.includes('external-terminal-ready'));
+  await eventually(terminalText, text => text.includes('external-terminal-ready'),
+    'The embedded terminal did not display output from the external client.');
+  // Send Enter through xterm without relying on native window focus on CI.
   await evaluate(`
     (() => {
       const data = new DataTransfer();
@@ -165,12 +167,15 @@ async function run() {
       const input = document.querySelector('.xterm-helper-textarea');
       input.focus();
       input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }));
+      const enter = { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true };
+      input.dispatchEvent(new KeyboardEvent('keydown', enter));
+      input.dispatchEvent(new KeyboardEvent('keyup', enter));
     })()
   `);
-  webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
-  webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
-  await eventually(() => raw('capture-pane', '-p', '-t', '$0:'), text => text.includes('embedded-terminal-ready'));
-  await eventually(() => outsideOutput, text => text.includes('embedded-terminal-ready'));
+  await eventually(() => raw('capture-pane', '-p', '-t', '$0:'), text => text.includes('embedded-terminal-ready'),
+    'The tmux pane did not execute the command entered in the embedded terminal.');
+  await eventually(() => outsideOutput, text => text.includes('embedded-terminal-ready'),
+    'The external client did not display output from the embedded terminal.');
 
   await click('#functions-tab');
   assert.equal(await evaluate('document.querySelectorAll("#built-in-functions li").length'), 16);
