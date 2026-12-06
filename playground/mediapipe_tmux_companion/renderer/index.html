@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MediaPipe tmux Companion</title>
+  <link rel="stylesheet" href="/xterm/xterm.css">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/main.js"></script>
 </head>
@@ -11,9 +12,8 @@
   <header class="toolbar">
     <h1>Gesture companion</h1>
     <div class="session-tools">
-      <label for="session-picker">tmux session</label>
-      <select id="session-picker" disabled><option value="">Checking for sessions…</option></select>
-      <button id="refresh-sessions">Refresh sessions</button>
+      <button id="refresh-sessions" type="button">Refresh sessions</button>
+      <button id="new-session" type="button">New session</button>
     </div>
     <div class="camera-tools">
       <output id="camera-status" aria-live="polite">Camera off</output>
@@ -21,9 +21,40 @@
     </div>
     <p id="session-message" class="session-message" role="status"></p>
   </header>
+  <dialog id="new-session-dialog" aria-labelledby="new-session-title">
+    <form id="new-session-form">
+      <h2 id="new-session-title">New tmux session</h2>
+      <label for="new-session-name">Session name</label>
+      <input id="new-session-name" type="text" autocomplete="off" spellcheck="false" required autofocus aria-describedby="new-session-error">
+      <p id="new-session-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="new-session-cancel" type="button">Cancel</button>
+        <button id="new-session-create" type="submit" class="primary">Create session</button>
+      </div>
+    </form>
+  </dialog>
   <main class="workspace">
-    <section id="mediapipe" class="panel" aria-labelledby="mediapipe-heading">
-      <h2 id="mediapipe-heading">MediaPipe</h2>
+    <section id="terminal-panel" aria-label="tmux terminal">
+      <div class="terminal-toolbar">
+        <h2 id="terminal-title">tmux</h2>
+        <button id="end-session" class="danger" type="button" disabled>End session</button>
+      </div>
+      <p id="terminal-error" role="alert"></p>
+      <div class="terminal-frame">
+        <div id="terminal-viewport"></div>
+        <div id="terminal-placeholder" class="terminal-placeholder">
+          <p id="terminal-status" role="status">Checking for tmux sessions.</p>
+          <button id="attach-terminal" type="button" hidden>Attach terminal</button>
+        </div>
+      </div>
+    </section>
+    <section id="settings" class="panel" aria-label="Companion settings">
+      <div class="settings-tabs" role="tablist" aria-label="Settings views">
+        <button id="mappings-tab" role="tab" type="button" aria-controls="mappings-view" aria-selected="true">Gesture mappings</button>
+        <button id="functions-tab" role="tab" type="button" aria-controls="functions-view" aria-selected="false" tabindex="-1">Function Manager</button>
+        <button id="mediapipe-tab" role="tab" type="button" aria-controls="mediapipe" aria-selected="false" tabindex="-1">MediaPipe</button>
+      </div>
+      <section id="mediapipe" class="settings-view" role="tabpanel" aria-labelledby="mediapipe-tab" hidden>
         <div class="camera-preview">
           <video id="gesture-video" autoplay playsinline muted aria-label="Local camera preview"></video>
           <span id="preview-placeholder">Camera is off</span>
@@ -63,22 +94,46 @@
           <p>Latest 100 entries, newest first</p>
           <pre id="diagnostic-log" tabindex="0">No events yet.</pre>
         </div>
-    </section>
-    <section id="settings" class="panel" aria-labelledby="settings-heading">
-      <div class="settings-heading">
-        <h2 id="settings-heading">Gesture mappings</h2>
-        <button id="refresh-commands" type="button">Refresh commands</button>
-      </div>
-      <p id="catalog-message" role="status"></p>
-      <div id="gesture-rows"></div>
-      <div class="mapping-footer">
-        <label class="guard-control"><input id="close-lock" type="checkbox" disabled> Allow closing and guarded commands</label>
-        <p class="guard-hint">Guarded commands require a continuous one-second hold.</p>
-        <div class="save-controls">
-          <button id="save-mappings" type="button" class="primary" disabled>Save mappings</button>
-          <p id="settings-message" role="status"></p>
+      </section>
+      <div id="mappings-view" class="settings-view" role="tabpanel" aria-labelledby="mappings-tab">
+        <div id="session-tabs" class="session-tabs" role="tablist" aria-label="tmux sessions" hidden></div>
+        <p id="session-tab-message" class="settings-message" role="status"></p>
+        <div id="session-profile" role="tabpanel" hidden>
+          <label class="session-control"><input id="session-enabled" type="checkbox" disabled> Enable gestures for this session</label>
+          <div id="gesture-rows"></div>
+          <div class="save-controls">
+            <button id="save-mappings" type="button" class="primary" disabled>Save mappings</button>
+            <p id="settings-message" class="settings-message" role="status"></p>
+          </div>
         </div>
       </div>
+      <div id="functions-view" class="settings-view" role="tabpanel" aria-labelledby="functions-tab" hidden>
+        <form id="function-form" aria-labelledby="function-form-heading">
+          <h3 id="function-form-heading">Add a custom function</h3>
+          <div class="function-fields">
+            <label for="function-name">Name</label>
+            <input id="function-name" type="text" required>
+            <label for="function-command">tmux command</label>
+            <input id="function-command" type="text" required spellcheck="false" aria-describedby="function-help">
+          </div>
+          <p id="function-help" class="field-hint">Try <code>tmux select-layout tiled</code>. Use <code>{pane}</code>, <code>{window}</code>, <code>{session}</code>, <code>{nextPane}</code>, or <code>{nextWindowPane}</code> for dynamic targets.</p>
+          <div class="save-controls">
+            <button id="save-function" class="primary" type="submit" disabled>Add function</button>
+            <button id="cancel-function-edit" type="button" hidden>Cancel</button>
+          </div>
+        </form>
+        <p id="function-message" class="settings-message" role="status"></p>
+        <div id="function-list">
+          <section aria-labelledby="custom-functions-heading">
+            <h3 id="custom-functions-heading">Custom functions</h3>
+            <p class="field-hint">Custom functions are available in every session. Removing one clears its mappings across all sessions.</p>
+            <ul id="custom-functions" class="function-list" aria-labelledby="custom-functions-heading"></ul>
+          </section>
+          <section aria-labelledby="built-in-functions-heading">
+            <h3 id="built-in-functions-heading">Built-in functions</h3>
+            <ul id="built-in-functions" class="function-list" aria-labelledby="built-in-functions-heading"></ul>
+          </section>
+        </div>
     </section>
   </main>
 </body>

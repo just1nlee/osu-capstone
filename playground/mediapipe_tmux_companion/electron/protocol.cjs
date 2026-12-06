@@ -28,13 +28,16 @@ const assets = new Map([
   ['/index.html', ['renderer/index.html', 'text/html; charset=utf-8']],
   ['/main.js', ['renderer/main.js', js]],
   ['/settings.js', ['renderer/settings.js', js]],
+  ['/terminal.js', ['renderer/terminal.js', js]],
   ['/gesture-gate.js', ['renderer/gesture-gate.js', js]],
   ['/gestures.js', ['renderer/gestures.js', js]],
   ['/debug.js', ['renderer/debug.js', js]],
   ['/style.css', ['renderer/style.css', css]],
   ['/shared/config.js', ['shared/config.js', js]],
-  ['/shared/commands.js', ['shared/commands.js', js]],
   ['/vision/vision_bundle.mjs', [`${vision}/vision_bundle.mjs`, js]],
+  ['/xterm/xterm.mjs', ['node_modules/@xterm/xterm/lib/xterm.mjs', js]],
+  ['/xterm/addon-fit.mjs', ['node_modules/@xterm/addon-fit/lib/addon-fit.mjs', js]],
+  ['/xterm/xterm.css', ['node_modules/@xterm/xterm/css/xterm.css', css]],
 ]);
 
 for (const variant of ['internal', 'module_internal', 'nosimd_internal']) {

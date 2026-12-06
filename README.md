@@ -6,9 +6,16 @@ Project 60, CS 461/462, Oregon State University, 2026 to 2027. Mentor: Prof. Ale
 
 ## Status
 
-**The architecture is decided; product code has not started.** The team chose a C terminal multiplexer that runs inside your own terminal, a separate headless gesture recognizer, and an optional Electron companion app ([ADR-0001](docs/adr/0001-hybrid-multiplexer-architecture.md), [`docs/design.md`](docs/design.md)). The Electron/MediaPipe experiment under `playground/mediapipe-example` is the runnable checkpoint scaffold, a spike rather than part of the product.
+The architecture is decided; the product is still at prototype stage:
 
-## Checkpoint scaffold quickstart
+- **Planned product:** a C terminal multiplexer, separate headless gesture recognizer, and optional Electron companion app ([ADR-0001](docs/adr/0001-hybrid-multiplexer-architecture.md), [design](docs/design.md)).
+- **C prototype:** the command bus validates and prints intents; it does not yet control panes.
+- **tmux prototype:** a separate Electron companion maps gestures to actions in an existing tmux session.
+- **Legacy checkpoint scaffold:** `playground/mediapipe-example` is an Electron/MediaPipe color picker, not the companion app or planned product.
+
+## Legacy checkpoint scaffold
+
+The old Electron/MediaPipe color-picker is retained only for checkpoint reference. It is not part of the current companion or planned product. For current development, use one of the setup paths below.
 
 Install Node.js 22 or later and npm, then run:
 
@@ -32,15 +39,64 @@ The local scaffold tests cover keyboard navigation and color selection. The [rep
 
 The scaffold tests caught a deliberately broken navigation wrap-around when they ran in the earlier [scaffold CI workflow](https://github.com/just1nlee/osu-capstone/actions/runs/41408859996).
 
+## Run the gesture model by itself
+
+This runs the Python webcam recognizer and prints raw MediaPipe predictions. It does not start tmux or the companion. From the repository root:
+
+**macOS/Linux**
+
+```sh
+python3 -m venv test-model/.venv
+source test-model/.venv/bin/activate
+python -m pip install -r test-model/requirements.txt
+mkdir -p test-model/models
+curl -fL \
+  'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task' \
+  -o test-model/models/gesture_recognizer.task
+python test-model/src/recognize.py
+```
+
+**Windows PowerShell**
+
+```powershell
+py -3 -m venv test-model\.venv
+test-model\.venv\Scripts\Activate.ps1
+python -m pip install -r test-model\requirements.txt
+New-Item -ItemType Directory -Force test-model\models | Out-Null
+Invoke-WebRequest `
+  -Uri "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task" `
+  -OutFile "test-model\models\gesture_recognizer.task"
+python test-model\src\recognize.py
+```
+
+The virtual environment and model are one-time setup per checkout. Press **Q** in the camera preview to stop. See the [model guide](test-model/README.md) for image mode and troubleshooting.
+
+## Run tmux with the companion app
+
+This macOS prototype demonstrates the flow from webcam recognition through gesture stabilization and user-configured mapping to real pane/window actions in an existing tmux session. It tests the recognizer-to-multiplexer integration idea, but uses tmux as the target; it does not run or replace our C multiplexer. From the repository root:
+
+```sh
+brew install tmux node
+mkdir -p test-model/models
+curl -fL \
+  'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task' \
+  -o test-model/models/gesture_recognizer.task
+cd playground/mediapipe_tmux_companion
+npm ci
+./start-companion.sh
+```
+
+Requires Node.js 22.12 or newer. The launcher creates or reuses tmux session `work` on socket `gesture-demo`, starts the companion, and attaches your terminal to tmux. In the companion, choose the session, save a gesture mapping, turn on the camera, and make the gesture to test pane/window actions. See the [companion guide](playground/mediapipe_tmux_companion/README.md) for separate startup instructions and [gesture mapping details](playground/mediapipe_tmux_companion/docs/GESTURE_MAPPINGS.md).
+
 ## What it does
 
-Gestures control navigation and layout only:
+The tmux companion prototype demonstrates that a recognized, stabilized gesture can be mapped to an action and applied to a live terminal multiplexer:
 
-- Spawn a pane
-- Focus a pane
-- Rearrange the layout
+- Create, focus, move, or close tmux panes and windows
+- Change a tmux window layout
+- Configure different gesture mappings for tmux sessions
 
-The keyboard does all actual work. Gestures are not used for scrollback search, copy mode, or text editing.
+This is an integration demonstration using tmux, not the planned C multiplexer. The planned product keeps the keyboard for all typing and limits gestures to navigation and layout; gestures do not perform scrollback search, copy mode, or text editing.
 
 Out of scope this year: wearable and EMG hardware, and an agent-driven command path.
 

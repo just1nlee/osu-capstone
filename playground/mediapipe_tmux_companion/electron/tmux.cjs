@@ -81,79 +81,107 @@ function createTmuxClient({ binary, socketArgs }) {
     }
   }
 
-  async function listCommands(signal) {
-    const { stdout } = await run(['list-commands', '-F', '#{command_list_name}\t#{command_list_usage}'], signal);
-    return lines(stdout).flatMap(line => {
-      const [name, ...usage] = line.split('\t');
-      return /^[a-z][a-z0-9-]+$/.test(name) ? [{ name, usage: usage.join('\t') }] : [];
-    });
+  async function createSession(name) {
+    if (typeof name !== 'string' || !name.trim()) throw failure('invalid_session_name', 'Enter a session name.');
+    if (/[.:\p{Cc}]/u.test(name)) {
+      throw failure('invalid_session_name', 'Session names cannot contain periods, colons, or control characters.');
+    }
+    // tmux expands formats in session names even when it receives a literal argv entry.
+    const format = escape(name.replaceAll('#', '##'));
+    try {
+      // Creating a session is allowed to start the configured server.
+      const { stdout } = await execute(binary, ['-u', ...socketArgs, 'new-session', '-d', '-P', '-F', '#{session_id}', '-s', format]);
+      const id = stdout.trim();
+      if (!idPattern.test(id)) throw failure('tmux_format', 'tmux did not return the new session ID. Refresh sessions.');
+      return id;
+    } catch (error) {
+      if (error.code === 'tmux_error' && error.message.startsWith('duplicate session:')) {
+        throw failure('duplicate_session', `A session named “${name}” already exists. Choose a different name.`);
+      }
+      throw error;
+    }
   }
 
-  async function readContext(session, signal, { includeClients = false } = {}) {
-    async function verifyIdentity() {
-      if (!(await discover(signal)).list.some(row => row.key === session.key)) {
-        throw failure('stale_target', 'The selected tmux session is no longer available.');
-      }
+  async function verifyIdentity(session, signal) {
+    if (!(await discover(signal)).list.some(row => row.key === session.key)) {
+      throw failure('stale_target', 'The selected tmux session is no longer available.');
     }
+  }
+
+  async function terminalCommand(session) {
+    await verifyIdentity(session);
+    const env = { ...process.env };
+    delete env.TMUX;
+    delete env.TMUX_PANE;
+    return { binary, args: ['-N', '-u', ...socketArgs, 'attach-session', '-E', '-t', session.sessionId], env };
+  }
+
+  async function endSession({ sessionId, pid, start, created }) {
+    if (!idPattern.test(sessionId) || ![pid, start, created].every(value => digits.test(value ?? ''))) {
+      throw failure('stale_target', 'The selected tmux session is invalid.');
+    }
+    const format = [['session_id', sessionId], ['pid', pid], ['start_time', start], ['session_created', created]]
+      .map(([field, value]) => `#{==:#{${field}},${value}}`)
+      .reduce((left, right) => `#{&&:${left},${right}}`);
+    const stale = 'The selected tmux session is no longer available.';
+    const { stdout } = await run(['if-shell', '-F', '-t', sessionId + ':', format,
+      `kill-session -t '${sessionId}'`, `display-message -p '${stale}'`]);
+    if (stdout.trim() === stale) throw failure('stale_target', stale);
+  }
+
+  async function readContext(session, signal) {
     const { sessionId, pid, start, created } = session;
     if (!idPattern.test(sessionId)) throw failure('stale_target', 'The selected tmux session is invalid.');
-    await verifyIdentity();
-    const windowOutput = await run(['list-windows', '-t', sessionId, '-F', '#{window_id}\t#{window_index}\t#{window_active}'], signal);
-    const paneOutput = await run(['list-panes', '-s', '-t', sessionId, '-F', '#{window_id}\t#{pane_id}\t#{pane_index}\t#{pane_active}'], signal);
-    const windows = lines(windowOutput.stdout).map(line => {
-      const [id, index, active] = line.split('\t');
-      return { id, index: Number(index), active: active === '1', panes: [] };
+    await verifyIdentity(session, signal);
+    const { stdout: windowOutput } = await run(['list-windows', '-t', sessionId, '-F',
+      '#{window_id}\t#{window_index}\t#{window_active}\t#{window_linked_sessions}\t#{session_grouped}\t#{window_last_flag}\t#{window_zoomed_flag}'], signal);
+    const { stdout: paneOutput } = await run(['list-panes', '-s', '-t', sessionId, '-F',
+      '#{window_id}\t#{pane_id}\t#{pane_index}\t#{pane_active}\t#{pane_at_left}\t#{pane_at_right}\t#{pane_at_top}\t#{pane_at_bottom}\t#{pane_last}'], signal);
+    const windows = lines(windowOutput).map(line => {
+      const [id, index, active, links, grouped, last, zoomed] = line.split('\t');
+      return { id, index: Number(index), active: active === '1', linkedSessions: Number(links),
+        grouped: grouped === '1', last: last === '1', zoomed: zoomed === '1', panes: [] };
     });
     const byId = new Map(windows.map(window => [window.id, window]));
-    for (const line of lines(paneOutput.stdout)) {
-      const [windowId, id, index, active] = line.split('\t');
+    for (const line of lines(paneOutput)) {
+      const [windowId, id, index, active, left, right, up, down, last] = line.split('\t');
       if (!byId.has(windowId)) throw failure('stale_target', 'The tmux layout changed. Try again.');
-      byId.get(windowId).panes.push({ id, index: Number(index), active: active === '1' });
+      const edges = { left: left === '1', right: right === '1', up: up === '1', down: down === '1' };
+      byId.get(windowId).panes.push({ id, index: Number(index), active: active === '1', last: last === '1', edges });
     }
     const active = windows.filter(window => window.active);
     if (active.length !== 1 || windows.some(window => !windowPattern.test(window.id)
-        || !Number.isInteger(window.index) || window.panes.filter(pane => pane.active).length !== 1
+        || !Number.isInteger(window.index) || !Number.isInteger(window.linkedSessions) || window.linkedSessions < 1
+        || window.panes.filter(pane => pane.active).length !== 1
         || window.panes.some(pane => !panePattern.test(pane.id) || !Number.isInteger(pane.index)))) {
       throw failure('stale_target', 'The tmux layout changed. Try again.');
     }
-    const clients = includeClients
-      ? lines((await run(['list-clients', '-t', sessionId, '-F', '#{client_name}'], signal)).stdout) : [];
-    await verifyIdentity();
+    await verifyIdentity(session, signal);
+    const [current] = active;
     return {
-      sessionId, pid, start, created, activeWindowId: active[0].id,
-      activePaneId: active[0].panes.find(pane => pane.active).id, windows, clients,
+      sessionId, pid, start, created, activeWindowId: current.id,
+      activePaneId: current.panes.find(pane => pane.active).id, windows, sessionGrouped: current.grouped,
     };
   }
 
   const escape = arg => arg.endsWith(';') ? arg.slice(0, -1) + '\\;' : arg;
 
-  async function readTarget(scope, target, context, signal) {
-    const { sessionId, activeWindowId, windows } = context;
-    let scoped = target;
-    if (scope === 'session' && !target.includes(':')) {
-      scoped = target + ':';
-    } else if (scope === 'pane' && (target.startsWith('.') || /^\d+$/.test(target))) {
-      scoped = sessionId + ':' + activeWindowId + (target.startsWith('.') ? '' : '.') + target;
-    } else if (scope === 'pane' && target.startsWith('%')) {
-      const window = windows.find(item => item.panes.some(pane => pane.id === target));
-      if (window) scoped = sessionId + ':' + window.id + '.' + target;
-    } else if (scope === 'window' && !target.includes(':')
-        && (!target.startsWith('@') || windows.some(window => window.id === target))) {
-      scoped = sessionId + ':' + target;
+  async function readDirectionalPane(target, direction) {
+    const window = target.slice(0, target.lastIndexOf('.'));
+    const { stdout } = await run(['display-message', '-p', '-t', window + '.{' + direction + '-of}',
+      '#{session_id}:#{window_id}.#{pane_id}']);
+    const pane = stdout.trim();
+    if (!pane.startsWith(window + '.') || !panePattern.test(pane.slice(window.length + 1)) || pane === target) {
+      throw failure('no_neighbor', 'There is no pane ' + direction + ' from this pane.');
     }
-    const output = await run(['display-message', '-p', '-t', escape(scoped), '#{session_id}\t#{window_id}\t#{pane_id}'], signal);
-    const [session, id, pane] = output.stdout.trim().split('\t');
-    if (!idPattern.test(session) || !windowPattern.test(id) || !panePattern.test(pane)) {
-      throw failure('stale_target', 'tmux could not resolve the specified ' + scope + '.');
-    }
-    return { pane, target: { session, window: session + ':' + id, pane: session + ':' + id + '.' + pane }[scope] };
+    return pane;
   }
 
   async function runAction(argv, signal) {
     return (await run(argv.map(escape), signal)).stdout;
   }
 
-  return { discover, listCommands, readContext, readTarget, runAction };
+  return { discover, createSession, readContext, readDirectionalPane, runAction, terminalCommand, endSession };
 }
 
 module.exports = { socketArgsFrom, resolveTmuxPath, createTmuxClient, failure };

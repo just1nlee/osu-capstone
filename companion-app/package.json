@@ -1,0 +1,13 @@
+{
+  "name": "companion-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Launcher-style companion app for the gesture-controlled terminal multiplexer",
+  "main": "electron/main.cjs",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs"
+  },
+  "devDependencies": { "electron": "45.1.0" }
+}

@@ -1,5 +1,4 @@
-import { gestureLabels, guardHoldMs } from '../shared/config.js';
-import { isGuardedBinding } from '../shared/commands.js';
+import { gestureLabels } from '../shared/config.js';
 
 export const gestureDefaults = Object.freeze({ fps: 5, confidence: 0.70, frames: 2, cooldown: 1000 });
 
@@ -62,84 +61,28 @@ export function createGestureGate() {
     return { ...inspect(timestampMs), state, previousState, fired, decision };
   }
 
-  return {
-    reset, step, inspect, startCooldown,
-    clearCandidate() {
-      if (state === 'READY' || state === 'CANDIDATE') reset();
-    },
-  };
+  return { reset, step, inspect };
 }
 
-export function createGestureDispatch({
-  getBinding, getSettings = () => gestureDefaults, canAct, canGuard, onAction, onDecision,
-}) {
+export function createGestureDispatch({ getBinding, getSettings = () => gestureDefaults, canAct, onAction, onDecision }) {
   const gate = createGestureGate();
-  let pending;
   gate.reset(true);
 
-  function cancel() {
-    if (!pending) return;
-    const action = pending;
-    pending = undefined;
-    void onAction(action.label, 'cancel', action.id);
-  }
-
   return {
-    reset() { cancel(); gate.reset(true); },
-    inspect(now) {
-      const state = gate.inspect(now);
-      return pending ? { ...state, state: 'HOLDING' } : state;
-    },
+    reset() { gate.reset(true); },
+    inspect: gate.inspect,
     sample(frame) {
       const settings = getSettings();
-      const { label, score, timestampMs } = frame;
+      const { label, timestampMs } = frame;
       if (!canAct()) {
         const previousState = gate.inspect(timestampMs).state;
-        cancel();
         gate.reset(true);
         onDecision({ ...frame, ...gate.inspect(timestampMs), previousState, decision: 'Gesture actions paused' });
         return;
       }
       const binding = getBinding(label);
-      if (pending) {
-        const maxGap = Math.max(250, 2500 / settings.fps);
-        if (!canGuard() || label !== pending.label || !binding || score < settings.confidence
-            || timestampMs - pending.lastFrame > maxGap) {
-          cancel();
-          gate.reset(true);
-          onDecision({ ...frame, ...gate.inspect(timestampMs), previousState: 'HOLDING', decision: 'Hold cancelled' });
-          return;
-        }
-        pending.lastFrame = timestampMs;
-        if (pending.armed && timestampMs - pending.startedAt >= guardHoldMs + 50) {
-          const action = pending;
-          pending = undefined;
-          gate.startCooldown(timestampMs, settings.cooldown);
-          onDecision({ ...frame, ...gate.inspect(timestampMs), previousState: 'HOLDING',
-            decision: 'Hold accepted', action: binding.command });
-          return onAction(label, 'commit', action.id);
-        }
-        onDecision({ ...frame, ...gate.inspect(timestampMs), previousState: 'HOLDING',
-          state: 'HOLDING', decision: 'Keep holding', action: binding.command });
-        return;
-      }
-
       const decision = gate.step({ ...frame, mapped: Boolean(binding), settings });
-      if (decision.fired && isGuardedBinding(binding)) {
-        const allowed = canGuard();
-        onDecision({ ...frame, ...decision, action: binding.command,
-          decision: allowed ? 'Hold gesture to run' : 'Guard is locked' });
-        if (!allowed) return;
-        const attempt = { id: crypto.randomUUID(), label, startedAt: timestampMs, lastFrame: timestampMs, armed: false };
-        pending = attempt;
-        void Promise.resolve(onAction(label, 'begin', attempt.id)).then(result => {
-          if (pending !== attempt) return;
-          if (result?.ok) attempt.armed = true;
-          else pending = undefined;
-        });
-        return;
-      }
-      onDecision({ ...frame, ...decision, action: decision.fired ? binding.command : undefined });
+      onDecision({ ...frame, ...decision, action: decision.fired ? binding.label : undefined });
       if (decision.fired) return onAction(label);
     },
   };

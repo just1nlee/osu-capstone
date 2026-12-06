@@ -1,6 +1,7 @@
 # MediaPipe tmux Companion Implementation Plan
 
 > Historical implementation milestones. The [README architecture and development guide](README.md#architecture-and-development) describes the current runtime and IPC contract.
+> The [current mappings guide](docs/GESTURE_MAPPINGS.md) covers Function Manager, per-session tabs, and the shared gesture trigger that replaced the catalog and hold workflow described below.
 
 **Goal.** Build a standalone macOS Electron companion that recognizes hand gestures in the background and runs commands against an existing local tmux session.
 

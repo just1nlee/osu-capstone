@@ -24,8 +24,15 @@ function createSessionSelection() {
     return snapshot();
   }
 
-  function applyDiscovery(result) {
+  function applyDiscovery(result, requestedId) {
     discovery = result;
+    if (requestedId) {
+      const requested = discovery.list.find(row => row.sessionId === requestedId);
+      if (requested) return select(requested.key);
+      selectedKey = targetToken = null;
+      requireChoice = lost = true;
+      return snapshot();
+    }
     if (selectedKey && !discovery.list.some(row => row.key === selectedKey)) {
       selectedKey = targetToken = null;
       lost = true;

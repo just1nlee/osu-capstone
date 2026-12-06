@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
+  <title>Companion</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="panel">
+    <div id="grab" class="grab" title="Drag to move. Drag to a screen edge to snap."><span></span></div>
+
+    <nav class="views" aria-label="Views">
+      <button type="button" class="view-btn active" data-view="workspace">Workspace</button>
+      <button type="button" class="view-btn" data-view="actions">Actions</button>
+    </nav>
+
+    <section id="actions-view" class="view" hidden>
+      <header class="search-bar">
+        <svg class="search-icon" viewBox="0 0 20 20" aria-hidden="true">
+          <circle cx="8.5" cy="8.5" r="5.5"></circle><path d="M13 13l4 4"></path>
+        </svg>
+        <input id="search" type="text" placeholder="Search actions…" autocomplete="off" spellcheck="false" aria-label="Search actions">
+      </header>
+      <div id="list" class="list" role="listbox" aria-label="Actions"></div>
+    </section>
+
+    <section id="workspace-view" class="view">
+      <div class="toolbar">
+        <span>Drag a tab to rearrange. Drop on an edge to split, or in the middle to merge.</span>
+        <button id="reset-layout" type="button">Reset layout</button>
+      </div>
+      <div id="dock" class="dock"></div>
+    </section>
+
+    <footer class="footer">
+      <span id="status" class="status" role="status"></span>
+      <span id="hints-actions" class="hints" hidden><kbd>↑</kbd><kbd>↓</kbd> navigate <kbd>↵</kbd> run <kbd>esc</kbd> clear</span>
+      <span id="hints-workspace" class="hints">drag a tab <kbd>esc</kbd> cancel</span>
+    </footer>
+  </main>
+
+  <div id="drop-indicator" class="drop-indicator" hidden></div>
+
+  <script src="layout.js"></script>
+  <script src="dock.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
