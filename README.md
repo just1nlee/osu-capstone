@@ -10,34 +10,54 @@ The architecture is decided; the product is still at prototype stage:
 
 - **Planned product:** a C terminal multiplexer, separate headless gesture recognizer, and optional Electron companion app ([ADR-0001](docs/adr/0001-hybrid-multiplexer-architecture.md), [design](docs/design.md)).
 - **C prototype:** the command bus validates and prints intents; it does not yet control panes.
-- **tmux prototype:** a separate Electron companion maps gestures to actions in an existing tmux session.
+- **tmux prototype (start here):** a separate Electron companion maps gestures to actions in an existing tmux session. This is what you can install and try today.
 - **Legacy checkpoint scaffold:** `playground/mediapipe-example` is an Electron/MediaPipe color picker, not the companion app or planned product.
 
-## Legacy checkpoint scaffold
+## Quickstart: try the tmux companion (macOS)
 
-The old Electron/MediaPipe color-picker is retained only for checkpoint reference. It is not part of the current companion or planned product. For current development, use one of the setup paths below.
+This is the path to follow from a clean clone. It runs the tmux prototype: your webcam sees a hand pose, the companion stabilizes it, and a real tmux pane or window action runs. It uses tmux as the target; it does not run or replace our C multiplexer.
 
-Install Node.js 22 or later and npm, then run:
+**You need:** a Mac with a webcam, [Homebrew](https://brew.sh), and Node.js 22.12 or newer. Everything runs from source; there is no installer yet.
 
 ```sh
+brew install tmux node
 git clone https://github.com/just1nlee/osu-capstone.git
 cd osu-capstone
-cd playground/mediapipe-example
+mkdir -p test-model/models
+curl -fL \
+  'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task' \
+  -o test-model/models/gesture_recognizer.task
+cd playground/mediapipe_tmux_companion
 npm ci
-npm start
+./start-companion.sh
 ```
 
-The scaffold is a source-run desktop app with no separate compilation or packaging step. It demonstrates color controls and optional camera-based gesture recognition; see its [README](playground/mediapipe-example/README.md). A graphical desktop is needed to launch it. The MediaPipe model downloads when gesture control is enabled.
+The launcher creates or reuses tmux session `work` on socket `gesture-demo`, starts the companion window, and attaches your terminal to that tmux session. macOS asks for camera permission on first use; allow it.
 
-Run the camera-free scaffold checks with:
+### First test: focus the next pane by gesture
 
-```sh
-npm test
-```
+1. In the terminal the launcher attached, split the window into two panes: press `Ctrl-b`, then `%`.
+2. In the companion, open **Gesture mappings**, select the `work` session tab, and map **Thumb up** to **Next Pane**.
+3. Click **Save mappings**, then turn on the camera.
+4. Hold a thumb-up pose to the camera. Focus should move to the other pane, exactly once. Release the pose and hold it again to move focus again.
 
-The local scaffold tests cover keyboard navigation and color selection. The [repository CI workflow](.github/workflows/ci.yml) runs the [tmux gesture companion tests](playground/mediapipe_tmux_companion/README.md#verify) on every pull request and push. It uses a real tmux server and a synthetic recognizer to check the companion's command path without a webcam or the MediaPipe model.
+If you get stuck, see the [companion guide](playground/mediapipe_tmux_companion/README.md) for separate startup instructions, troubleshooting, and the other gestures and functions.
 
-The scaffold tests caught a deliberately broken navigation wrap-around when they ran in the earlier [scaffold CI workflow](https://github.com/just1nlee/osu-capstone/actions/runs/41408859996).
+### Check that it works without a camera
+
+From `playground/mediapipe_tmux_companion`, run `npm test`, `npm run test:tmux`, and `npm run test:app:ci`. These use a real tmux server and a synthetic recognizer, so they need no webcam or model file. The [repository CI workflow](.github/workflows/ci.yml) runs the same checks on every pull request and push.
+
+## What it does
+
+The tmux companion prototype demonstrates that a recognized, stabilized gesture can be mapped to an action and applied to a live terminal multiplexer:
+
+- Create, focus, move, or close tmux panes and windows
+- Change a tmux window layout
+- Configure different gesture mappings for tmux sessions
+
+This is an integration demonstration using tmux, not the planned C multiplexer. The planned product keeps the keyboard for all typing and limits gestures to navigation and layout; gestures do not perform scrollback search, copy mode, or text editing.
+
+Out of scope this year: wearable and EMG hardware, and an agent-driven command path.
 
 ## Run the gesture model by itself
 
@@ -71,34 +91,31 @@ python test-model\src\recognize.py
 
 The virtual environment and model are one-time setup per checkout. Press **Q** in the camera preview to stop. See the [model guide](test-model/README.md) for image mode and troubleshooting.
 
-## Run tmux with the companion app
+## Legacy checkpoint scaffold
 
-This macOS prototype demonstrates the flow from webcam recognition through gesture stabilization and user-configured mapping to real pane/window actions in an existing tmux session. It tests the recognizer-to-multiplexer integration idea, but uses tmux as the target; it does not run or replace our C multiplexer. From the repository root:
+The old Electron/MediaPipe color-picker is retained only for checkpoint reference. It is not part of the current companion or planned product. For current development, use the [quickstart](#quickstart-try-the-tmux-companion-macos) above.
+
+Install Node.js 22 or later and npm, then run:
 
 ```sh
-brew install tmux node
-mkdir -p test-model/models
-curl -fL \
-  'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task' \
-  -o test-model/models/gesture_recognizer.task
-cd playground/mediapipe_tmux_companion
+git clone https://github.com/just1nlee/osu-capstone.git
+cd osu-capstone
+cd playground/mediapipe-example
 npm ci
-./start-companion.sh
+npm start
 ```
 
-Requires Node.js 22.12 or newer. The launcher creates or reuses tmux session `work` on socket `gesture-demo`, starts the companion, and attaches your terminal to tmux. In the companion, choose the session, save a gesture mapping, turn on the camera, and make the gesture to test pane/window actions. See the [companion guide](playground/mediapipe_tmux_companion/README.md) for separate startup instructions and [gesture mapping details](playground/mediapipe_tmux_companion/docs/GESTURE_MAPPINGS.md).
+The scaffold is a source-run desktop app with no separate compilation or packaging step. It demonstrates color controls and optional camera-based gesture recognition; see its [README](playground/mediapipe-example/README.md). A graphical desktop is needed to launch it. The MediaPipe model downloads when gesture control is enabled.
 
-## What it does
+Run the camera-free scaffold checks with:
 
-The tmux companion prototype demonstrates that a recognized, stabilized gesture can be mapped to an action and applied to a live terminal multiplexer:
+```sh
+npm test
+```
 
-- Create, focus, move, or close tmux panes and windows
-- Change a tmux window layout
-- Configure different gesture mappings for tmux sessions
+The local scaffold tests cover keyboard navigation and color selection. The [repository CI workflow](.github/workflows/ci.yml) runs the [tmux gesture companion tests](playground/mediapipe_tmux_companion/README.md#verify) on every pull request and push. It uses a real tmux server and a synthetic recognizer to check the companion's command path without a webcam or the MediaPipe model.
 
-This is an integration demonstration using tmux, not the planned C multiplexer. The planned product keeps the keyboard for all typing and limits gestures to navigation and layout; gestures do not perform scrollback search, copy mode, or text editing.
-
-Out of scope this year: wearable and EMG hardware, and an agent-driven command path.
+The scaffold tests caught a deliberately broken navigation wrap-around when they ran in the earlier [scaffold CI workflow](https://github.com/just1nlee/osu-capstone/actions/runs/41408859996).
 
 ## Roadmap
 
@@ -147,7 +164,6 @@ Camera input is processed locally. Raw camera frames are never saved, transmitte
 | [`docs/risks.md`](docs/risks.md)               | The risk register and the safety-net plan |
 | [`docs/adr/`](docs/adr/)                       | Architecture decision records |
 | [`docs/rfcs/`](docs/rfcs/)                     | RFCs: multiplexer architecture (accepted), custom gestures and keybindings, gesture event state machine, input method |
-| [`docs/team-charter.md`](docs/team-charter.md) | Team members                                                                                                           |
 | [`docs/assignments/`](docs/assignments/)       | Course workshops and sprint notes                                                                                      |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md)          | Workflow, Definition of Done, review rules                                                                             |
 | [`AGENTS.md`](AGENTS.md)                       | Conventions and constraints for AI coding tools                                                                        |
