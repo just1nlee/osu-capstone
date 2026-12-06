@@ -165,6 +165,9 @@ static const char *const cmd_names[] = {
     [CMD_FOCUS] = "focus",
     [CMD_SPLIT_PANE] = "split_pane",
     [CMD_CLOSE_PANE] = "close_pane",
+    [CMD_SWAP_PANE] = "swap_pane",
+    [CMD_RESIZE_PANE] = "resize_pane",
+    [CMD_ZOOM] = "zoom",
 };
 static const char *const dir_names[] = {
     [DIR_NONE] = "none", [DIR_LEFT] = "left", [DIR_RIGHT] = "right",
@@ -182,6 +185,11 @@ static const char *const err_names[] = {
 };
 
 #define COUNT(a) (int)(sizeof(a) / sizeof((a)[0]))
+
+// Commands whose dir field is required. Every other command ignores dir.
+static int cmd_needs_dir(enum intent_cmd c) {
+    return c == CMD_FOCUS || c == CMD_SPLIT_PANE || c == CMD_SWAP_PANE || c == CMD_RESIZE_PANE;
+}
 
 // Looks up a string value in a name table; returns the index or -1.
 static int lookup(const struct value *v, const char *const *names, int n, int first) {
@@ -251,9 +259,9 @@ enum intent_err intent_parse(const char *line, size_t len, struct intent *out) {
         out->src = (enum intent_src)si;
     }
 
-    // 5. Direction: required for focus and split_pane, ignored otherwise.
+    // 5. Direction: required for directional commands, ignored otherwise.
     out->dir = DIR_NONE;
-    if (out->cmd == CMD_FOCUS || out->cmd == CMD_SPLIT_PANE) {
+    if (cmd_needs_dir(out->cmd)) {
         int di = lookup(&dir, dir_names, COUNT(dir_names), DIR_LEFT);
         if (di < 0) return INTENT_INVALID_FIELD;
         out->dir = (enum intent_dir)di;

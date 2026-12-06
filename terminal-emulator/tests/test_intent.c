@@ -63,6 +63,46 @@ static void test_fr8_close_pane(void) {
     CHECK(in.dir == DIR_NONE);
 }
 
+static void test_fr17_swap_pane_each_direction(void) {
+    const char *dirs[] = { "left", "right", "up", "down" };
+    enum intent_dir want[] = { DIR_LEFT, DIR_RIGHT, DIR_UP, DIR_DOWN };
+    for (int i = 0; i < 4; i++) {
+        char line[80];
+        snprintf(line, sizeof line, "{\"v\":1,\"cmd\":\"swap_pane\",\"dir\":\"%s\"}", dirs[i]);
+        struct intent in;
+        CHECK(parse(line, &in) == INTENT_OK);
+        CHECK(in.cmd == CMD_SWAP_PANE);
+        CHECK(in.dir == want[i]);
+    }
+    EXPECT_ERR("{\"v\":1,\"cmd\":\"swap_pane\"}", INTENT_INVALID_FIELD);  // missing dir
+    EXPECT_ERR("{\"v\":1,\"cmd\":\"swap_pane\",\"dir\":\"diagonal\"}", INTENT_INVALID_FIELD);
+}
+
+static void test_fr18_resize_pane_each_direction(void) {
+    const char *dirs[] = { "left", "right", "up", "down" };
+    enum intent_dir want[] = { DIR_LEFT, DIR_RIGHT, DIR_UP, DIR_DOWN };
+    for (int i = 0; i < 4; i++) {
+        char line[80];
+        snprintf(line, sizeof line, "{\"v\":1,\"cmd\":\"resize_pane\",\"dir\":\"%s\"}", dirs[i]);
+        struct intent in;
+        CHECK(parse(line, &in) == INTENT_OK);
+        CHECK(in.cmd == CMD_RESIZE_PANE);
+        CHECK(in.dir == want[i]);
+    }
+    EXPECT_ERR("{\"v\":1,\"cmd\":\"resize_pane\"}", INTENT_INVALID_FIELD);  // missing dir
+    EXPECT_ERR("{\"v\":1,\"cmd\":\"resize_pane\",\"dir\":\"none\"}", INTENT_INVALID_FIELD);
+}
+
+static void test_fr16_zoom(void) {
+    struct intent in;
+    CHECK(parse("{\"v\":1,\"cmd\":\"zoom\"}", &in) == INTENT_OK);
+    CHECK(in.cmd == CMD_ZOOM);
+    CHECK(in.dir == DIR_NONE);
+    // dir is ignored on zoom, even if malformed.
+    CHECK(parse("{\"v\":1,\"cmd\":\"zoom\",\"dir\":\"sideways\"}", &in) == INTENT_OK);
+    CHECK(in.dir == DIR_NONE);
+}
+
 static void test_src_field(void) {
     struct intent in;
     CHECK(parse("{\"v\":1,\"cmd\":\"close_pane\",\"src\":\"gesture\"}", &in) == INTENT_OK);
@@ -131,6 +171,9 @@ int main(void) {
     test_fr5_focus_each_direction();
     test_fr6_split_pane_each_direction();
     test_fr8_close_pane();
+    test_fr16_zoom();
+    test_fr17_swap_pane_each_direction();
+    test_fr18_resize_pane_each_direction();
     test_src_field();
     test_fr9_bad_json();
     test_fr9_unsupported_version();
