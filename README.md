@@ -121,15 +121,30 @@ The scaffold tests caught a deliberately broken navigation wrap-around when they
 
 | Phase | Complete before | Goal |
 | ----- | --------------- | ---- |
-| 1     | 11/22           | Define the input schema and build a webcam-based recognizer using MediaPipe's built-in gestures |
+| 1     | 12/20 (winter break) | Define the input schema, build a webcam-based recognizer using MediaPipe's built-in gestures, and connect it to tmux through a companion app |
 | 2     | 1/16            | Integrate the recognizer into the multiplexer and map recognition output to terminal commands |
 | 3     | 2/14            | Expand the Phase 2 demo, harden edge cases, and measure performance |
 | 4     | Stretch goal    | Glasses-mounted camera |
 
-**Phase 1 (before 11/22)**
+**Phase 1 (before 12/20)**
 
-- Identify the input schema, for example thumbs up maps to "open panel".
+Most of the work lands in Sprint 2 (10/26 to 11/6) and Sprint 3 (11/8 to 11/22). Sprint 4 (11/23 to 12/6) is the last two weeks of fall term, and the first demo is on 12/4.
+
+- Identify the input schema, starting small, for example thumbs up maps to "open panel".
 - Build a webcam-based gesture recognizer, starting from MediaPipe's built-in gestures (RFC-002, proposed). Whether we also need our own classifier on hand landmarks is an open question in [`docs/requirements.md`](docs/requirements.md).
+- Build a companion app that hosts the model and its settings, and a gesture state machine inside it. A recognizer produces a prediction every frame, so without filtering a held gesture would trigger dozens of commands. The state machine turns noisy frame predictions into one deliberate action: it waits for a supported gesture, requires it to stay stable long enough, fires once, and waits for the hand to be released before it can fire again (see [`docs/design.md`](docs/design.md)).
+- Connect the companion app to tmux through its API and map each gesture to a tmux command. Integrating the recognizer with our own C multiplexer is Phase 2.
+- Look into expanding the input schema (custom gestures the model recognizes) and how to integrate them.
+
+Who is working on what in Phase 1:
+
+| Who | Work |
+| --- | ---- |
+| Justin | Multiplexer application rebuild and the custom command bus |
+| Farzaan | MediaPipe research and setup, baseline results, and custom gestures for the model |
+| Tobi and Havel | Companion app: hosting and configuring the model, connecting the model to tmux, per-user command configuration, and the new GUI |
+
+The milestone is a v1 workflow that converts gesture inputs into specific actions for controlling tmux.
 
 **Phase 2 (before 1/16)**
 
