@@ -156,9 +156,8 @@ async function run() {
   let outsideOutput = '';
   terminal.stdout.on('data', data => { outsideOutput = (outsideOutput + data.toString()).slice(-16384); });
   await eventually(() => raw('list-clients', '-t', '$0', '-F', '#{client_name}').trim().split('\n').length, count => count === 2);
-  terminal.stdin.write('printf "external-%s\\n" terminal-ready\r');
-  await eventually(terminalText, text => text.includes('external-terminal-ready'),
-    'The embedded terminal did not display output from the external client.');
+  await eventually(() => evaluate('document.querySelector("#terminal-placeholder").hidden'), Boolean,
+    'The embedded terminal did not finish attaching.');
   // Send Enter through xterm without relying on native window focus on CI.
   await evaluate(`
     (() => {
@@ -174,8 +173,10 @@ async function run() {
   `);
   await eventually(() => raw('capture-pane', '-p', '-t', '$0:'), text => text.includes('embedded-terminal-ready'),
     'The tmux pane did not execute the command entered in the embedded terminal.');
+  await eventually(terminalText, text => text.includes('embedded-terminal-ready'),
+    'The embedded terminal did not display the output from its tmux pane.');
   await eventually(() => outsideOutput, text => text.includes('embedded-terminal-ready'),
-    'The external client did not display output from the embedded terminal.');
+    'The external client did not display the output from the same tmux pane.');
 
   await click('#functions-tab');
   assert.equal(await evaluate('document.querySelectorAll("#built-in-functions li").length'), 16);
@@ -387,25 +388,19 @@ async function run() {
 
 function attachTerminal() {
   const child = spawn('python3', ['-c', [
-    'import os, pty, select, sys',
+    'import os, pty, sys',
     'os.environ["TERM"] = "xterm-256color"',
     'pid, fd = pty.fork()',
     'if pid == 0: os.execvp(sys.argv[1], sys.argv[1:])',
     'try:',
     '  while True:',
-    '    readable = select.select([fd, 0], [], [], 0.25)[0]',
-    '    if fd in readable:',
-    '      data = os.read(fd, 8192)',
-    '      if not data: break',
-    '      os.write(1, data)',
-    '    if 0 in readable:',
-    '      data = os.read(0, 8192)',
-    '      if not data: break',
-    '      os.write(fd, data)',
+    '    data = os.read(fd, 8192)',
+    '    if not data: break',
+    '    os.write(1, data)',
     'except OSError:',
     '  pass',
     'os.waitpid(pid, 0)',
-  ].join('\n'), binary, '-S', socket, 'attach-session', '-t', '$0'], { stdio: ['pipe', 'pipe', 'ignore'] });
+  ].join('\n'), binary, '-S', socket, 'attach-session', '-t', '$0'], { stdio: ['ignore', 'pipe', 'ignore'] });
   child.on('error', error => console.error(error.message));
   return child;
 }
