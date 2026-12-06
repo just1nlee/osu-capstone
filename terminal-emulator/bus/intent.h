@@ -12,6 +12,9 @@ enum intent_cmd {
     CMD_FOCUS,       // move focus in a direction (needs dir)
     CMD_SPLIT_PANE,  // spawn a pane in a direction (needs dir)
     CMD_CLOSE_PANE,
+    CMD_SWAP_PANE,    // swap the focused pane with its neighbor (needs dir)
+    CMD_RESIZE_PANE,  // move the focused pane's border one step (needs dir)
+    CMD_ZOOM,         // toggle the focused pane full-window
 };
 
 enum intent_dir { DIR_NONE, DIR_LEFT, DIR_RIGHT, DIR_UP, DIR_DOWN };

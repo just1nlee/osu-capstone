@@ -81,13 +81,13 @@ One process with five modules. Each can be tested without a real terminal (NFR-7
   Full-screen programs such as `vim` and `btop` (FR-11) need more than this, so full VT parsing is a deferred decision, below.
 - **Layout tree:** a binary tree of splits whose leaves are panes. It also holds the focused pane and the active preset layout. Every intent is applied as one operation on this tree.
 - **Compositor:** draws the pane grids, borders, and status line into the host terminal, and redraws on output, resize, or a layout change.
-- **Input router:** sends keystrokes to the focused pane, except the prefix key and its bindings. It also reads the intent socket. Key bindings and socket intents go through the same command function, so both paths behave identically.
+- **Input router:** sends keystrokes to the focused pane, except the prefix key and its bindings. It holds the input mode (INSERT or NAVIGATE, plus short pending states such as SPAWN), as specified in [`commands.md`](commands.md). The mode never crosses the intent socket, so gesture intents run in every mode. It also reads the intent socket. Key bindings and socket intents go through the same command function, so both paths behave identically.
 
 ## Interfaces
 
 ### Intent protocol (recognizer to multiplexer)
 
-This is the contract three components build against, so it is the most expensive thing in this document to change (R-4). It is a **draft until both container owners approve it** in the pull request that adds the schema file, its snapshot test, and the CODEOWNERS entry. That pull request was due 2026-11-10 and has not merged, so the R-4 trigger has fired. Until it merges, nothing should be built against this protocol beyond the walking skeleton's `focus`. After it merges, any change needs both owners' review through CODEOWNERS.
+This is the contract three components build against, so it is the most expensive thing in this document to change (R-4). It is a **draft until both container owners approve it** in the pull request that adds the schema file, its snapshot test, and the CODEOWNERS entry. That pull request was due 2026-11-10 and has not merged, so the R-4 trigger has fired. Until it merges, nothing should be built against this protocol beyond the walking skeleton's `focus`. After it merges, any change needs both owners' review through CODEOWNERS. The team approved the version 1 command set below, with `swap_pane`, `resize_pane`, and `zoom` added, on 2026-12-01 ([`commands.md`](commands.md)).
 
 - **Transport:** a Unix domain socket at `$TMPDIR/gesturemux-$UID/control.sock`, in a directory with mode `0700`, so only the user running the multiplexer can connect (NFR-6).
 - **Socket lifecycle:** on startup the multiplexer tries to connect to an existing `control.sock`. If that succeeds, another multiplexer owns it, so this one exits with an error. If it fails, the file is stale from a crash, so the multiplexer removes it and creates a new one. It removes the socket on a clean exit.
@@ -104,7 +104,7 @@ This is the contract three components build against, so it is the most expensive
   | --- | --- | --- |
   | `v` | yes | Protocol version, an integer. Version 1 is the only one so far. |
   | `cmd` | yes | One of the commands below. |
-  | `dir` | for `focus` and `split_pane` | `"left"`, `"right"`, `"up"`, or `"down"`. Ignored on other commands. |
+  | `dir` | for `focus`, `split_pane`, `swap_pane`, and `resize_pane` | `"left"`, `"right"`, `"up"`, or `"down"`. Ignored on other commands. |
   | `src` | no | `"gesture"` or `"keyboard"`. Used only for feedback and the command log. |
 
   The protocol carries no pose label. Which pose produced a command stays inside the recognizer, so the multiplexer's feedback (FR-12) shows the command, not the gesture. FR-12's wording still asks for the recognized gesture and needs updating to match.
@@ -114,6 +114,11 @@ This is the contract three components build against, so it is the most expensive
   | `focus` | Move focus to the nearest pane in direction `dir`. | FR-5 |
   | `split_pane` | Split the focused pane so the new pane opens on the `dir` side, start a login shell in it, and focus it. | FR-6 |
   | `close_pane` | Close the focused pane and end its process. | FR-8 |
+  | `swap_pane` | Swap the focused pane with its nearest neighbor in direction `dir`. Focus follows the moved pane. | FR-17 |
+  | `resize_pane` | Move the focused pane's border in direction `dir` by one step. | FR-18 |
+  | `zoom` | Toggle the focused pane between full-window and its place in the layout. | FR-16 |
+
+  The key bindings and default gestures for each command are in [`commands.md`](commands.md).
 
 - **Reply:** `{"v": 1, "ok": true}` or `{"v": 1, "ok": false, "error": "<code>"}`, where `<code>` is `bad_json`, `unsupported_version`, `unknown_command`, or `invalid_field`. On any error the layout is unchanged (FR-9).
 - **Confidence stays in the recognizer.** The recognizer applies the thresholds before sending, including the higher one for `close_pane`. The multiplexer trusts that any well-formed intent is deliberate.

@@ -38,6 +38,10 @@ Priority labels use MoSCoW (Must, Should, Could), ranking how much the product n
   Acceptance: a close-pane result between the navigation threshold and the destructive threshold emits no command. A result above the destructive threshold closes the pane.
 - **FR-9** (Must: a malformed command must never corrupt the layout): The multiplexer rejects an unknown command, a missing or invalid field, or an unsupported protocol version, and leaves the layout unchanged.
   Acceptance: each of those four cases leaves the pane tree and the focused pane identical to their state before the command arrived.
+- **FR-16** (Could, accepted by the team 2026-12-01): A gesture or key binding toggles the focused pane between full-window and its place in the layout.
+  Acceptance: zooming and unzooming restores the same layout and focus, and the pane's process keeps the same process ID.
+- **FR-17** (Could, accepted by the team 2026-12-01): A gesture or key binding swaps the focused pane with its neighbor in a chosen direction, and focus follows the moved pane.
+- **FR-18** (Could, accepted by the team 2026-12-01): A gesture or key binding moves the focused pane's border one step in a chosen direction.
 
 ### Keyboard and terminal
 
@@ -45,6 +49,9 @@ Priority labels use MoSCoW (Must, Should, Could), ranking how much the product n
   Acceptance: with the recognizer stopped, key bindings split, focus, change the layout, and close panes.
 - **FR-11** (Must: the user keeps the terminal they already use): The multiplexer runs inside an existing terminal emulator, and full-screen programs render correctly in its panes.
   Acceptance: in at least two terminal emulators, `vim` and `btop` render in a pane with no corrupted cells, and resizing the host window reflows the panes.
+
+- **FR-19** (Should, accepted by the team 2026-12-01): The multiplexer has an INSERT mode, where keys go to the focused pane, and a NAVIGATE mode, where single keys run pane commands. The status line always shows the current mode.
+  Acceptance: in INSERT mode, every key except the mode key reaches the pane unchanged. In NAVIGATE mode, no key reaches the pane.
 
 ### Feedback and control
 
@@ -101,7 +108,7 @@ The team set these before collecting any data. Each one is measured in the winte
 
 ## Open questions
 
-- **Which gestures map to which commands?** Owner: Farzaan Wadiwalla. Answered by the recognizer spike, 2026-11-17, before FR-5 is built.
+- **Which gestures map to which commands?** Owner: Farzaan Wadiwalla. Answered by the recognizer spike, 2026-11-17, before FR-5 is built. Default mapping accepted by the team on 2026-12-01: [`commands.md`](commands.md).
 - **Do we use MediaPipe's predefined gestures (RFC-002) or our own classifier on hand landmarks (risk R-8)?** Owner: Tobias Kohn. Decided by 2026-11-17, from the same spike.
 - **What are the final numbers for NFR-1, NFR-3, and NFR-4?** Owner: Farzaan Wadiwalla. Set from the spike baseline by 2026-11-24.
 - **Does the product support only macOS, or Linux as well?** Owner: Justin Lee. Decided by 2026-11-22, before the first pre-release.
