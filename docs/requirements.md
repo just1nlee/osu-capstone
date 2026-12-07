@@ -55,7 +55,7 @@ Priority labels use MoSCoW (Must, Should, Could), ranking how much the product n
 
 ### Feedback and control
 
-- **FR-12** (Should: a user who cannot see what was recognized cannot correct a misfire): After each command, the multiplexer shows the recognized gesture and the resulting command for at least 1 second.
+- **FR-12** (Should: a user who cannot see what was recognized cannot correct a misfire): After each command, the multiplexer shows the resulting command for at least 1 second. The recognized gesture is shown by the companion app's recognition log, because the intent protocol does not carry the pose label.
 - **FR-13** (Should: users need to switch off the camera without quitting their work): The user turns gesture recognition on and off with one key binding, without restarting the multiplexer. While recognition is off, the camera is released.
   Acceptance: after the toggle, the operating system's camera-in-use indicator turns off.
 - **FR-14** (Could: a convenience on top of FR-13): A desktop companion app registers a system-wide hotkey that turns on the camera and opens a debug view showing the camera feed, the current gesture, and its confidence. Closing the app leaves the multiplexer running.
@@ -112,8 +112,8 @@ The team set these before collecting any data. Each one is measured in the winte
 
 ## Open questions
 
-- **Which gestures map to which commands?** Owner: Farzaan Wadiwalla. Answered by the recognizer spike, 2026-11-17, before FR-5 is built. Default mapping accepted by the team on 2026-12-01: [`commands.md`](commands.md).
-- **What are the final numbers for NFR-1, NFR-3, and NFR-4?** Owner: Farzaan Wadiwalla. Set from the spike baseline by 2026-11-24.
-- **Does the product support only macOS, or Linux as well?** Owner: Justin Lee. Decided by 2026-11-22, before the first pre-release.
-- **Which license does the repository use?** Owner: Justin Lee. Decided by team vote before the first pre-release, 2026-11-22.
+- **Which gestures map to which commands?** Owner: Farzaan Wadiwalla. Answered: the default mapping was accepted by the team on 2026-12-01 and is in [`commands.md`](commands.md).
+- **What are the final numbers for NFR-1, NFR-3, and NFR-4?** Owner: Farzaan Wadiwalla. Open: `test-model/baseline-model-results.md` measured only `Closed_Fist` (about 80% accuracy over 15 attempts) and marks the other rows as estimates, so these numbers stay provisional until the baseline is rerun with measured values.
+- **Does the product support only macOS, or Linux as well?** Owner: Justin Lee. Answered for fall: macOS only, because the release and CI target macOS. Linux support is not committed and is revisited in winter.
+- **Which license does the repository use?** Owner: Justin Lee. Answered: MIT, chosen by the team on 2026-12-06 and added as `LICENSE`. It meets C-6.
 - **Does closing a pane by gesture (FR-8) belong in the product at all, or only by keyboard?** Owner: Havel Konda. Decided after the first team testing of FR-5 and FR-6, by 2026-12-04.

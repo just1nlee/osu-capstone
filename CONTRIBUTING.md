@@ -73,13 +73,13 @@ A change merges only when every check below passes. A check marked **Not yet bui
 
 | Check                              | Enforced by                                              | Status        | Lands    | Owner             |
 | ---------------------------------- | -------------------------------------------------------- | ------------- | -------- | ----------------- |
-| Automated tests pass               | CI job `test` in `.github/workflows/ci.yml`              | Companion     | Sprint 1 | Justin Lee        |
-| Lint and format clean              | CI job `lint` in `.github/workflows/ci.yml`              | Not yet built | Sprint 1 | Justin Lee        |
+| Automated tests pass               | CI jobs `test` and `c-tests` in `.github/workflows/ci.yml` | Active now  | n/a      | Justin Lee        |
+| Lint and format clean              | CI job `lint` in `.github/workflows/ci.yml`              | Not yet built | Winter   | Justin Lee        |
 | One approving review               | Team policy and the GitHub ruleset for `main`             | Active now    | n/a      | Justin Lee        |
-| Linked to an issue                 | Pull request template checkbox, `Closes #N`              | Not yet built | Sprint 1 | Havel Konda       |
-| Docs updated when behavior changes | Pull request template checkbox, verified by the reviewer | Not yet built | Sprint 1 | Farzaan Wadiwalla |
-| No secrets committed               | CI job `security` in `.github/workflows/ci.yml`          | Not yet built | Sprint 2 | Tobi Kohn         |
-| No known vulnerable dependencies   | CI job `security` in `.github/workflows/ci.yml`          | Not yet built | Sprint 2 | Tobi Kohn         |
+| Linked to an issue                 | Pull request template checkbox, `Closes #N`              | Not yet built | Winter   | Havel Konda       |
+| Docs updated when behavior changes | Pull request template checkbox, verified by the reviewer | Not yet built | Winter   | Farzaan Wadiwalla |
+| No secrets committed               | CI job `security` in `.github/workflows/ci.yml`          | Not yet built | Winter   | Tobi Kohn         |
+| No known vulnerable dependencies   | CI job `security` in `.github/workflows/ci.yml`          | Not yet built | Winter   | Tobi Kohn         |
 | New behavior has a test            | Reviewer judgment, recorded in the review                | Active now    | n/a      | Justin Lee        |
 
 ## Contribution Norm

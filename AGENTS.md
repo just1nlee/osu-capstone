@@ -76,19 +76,31 @@ Each member adds the AI tools they use to this table by the end of week 2. Tobi 
 
 You own the code you submit, whoever wrote the first draft. Read it, understand it, and be ready to defend it at the defense. Say so in the pull request description when a large part of it came from an AI tool.
 
-## To be added once code exists
+## Repository layout and commands
 
-The [root README](README.md) points to the runnable tmux companion, Python model baseline, and legacy scaffold. The table tracks remaining product work.
+Read the README of each folder before changing it. This file points at them rather than copying them.
 
-| Gap                                                                                                                    | Lands    | Owner             |
-| ---------------------------------------------------------------------------------------------------------------------- | -------- | ----------------- |
-| Release packaging, VT parsing, and remaining toolchain choices                                                         | Deferred | Justin Lee        |
-| Directory layout and module boundaries                                                                                 | Sprint 1 | Justin Lee        |
-| Build, run, and test commands                                                                                          | Sprint 1 | Justin Lee        |
-| The command schema: every gesture command, its payload, and its meaning                                                | Sprint 1 | Justin Lee        |
-| Lint and format rules, and the config file locations                                                                   | Sprint 1 | Justin Lee        |
-| Testing conventions: what gets a unit test, what gets an integration test, how to test the recognizer without a camera | Sprint 2 | Justin Lee        |
-| Documentation conventions: docstrings, comments, when an ADR is required                                               | Sprint 2 | Farzaan Wadiwalla |
-| Known sharp edges and code not to touch                                                                                | Sprint 3 | Justin Lee        |
-| Release and packaging process                                                                                          | Sprint 3 | Justin Lee        |
-| The completed tool registry above                                                                                      | Week 2   | Tobi Kohn         |
+| Folder | What it is | Build, run, and test |
+| ------ | ---------- | -------------------- |
+| `playground/mediapipe_tmux_companion/` | The tmux gesture companion (Electron). This is the fall walking skeleton. | See its [README](playground/mediapipe_tmux_companion/README.md). From that folder: `npm ci`, `./start-companion.sh`, `npm test`, `npm run test:tmux`, `npm run test:app:ci` |
+| `terminal-emulator/` | The C multiplexer prototype. `bus/` implements the intent protocol and prints each command. It does not control panes yet. | From `terminal-emulator/`: `sh build.sh`, then `bin/test-intent` |
+| `interface/` | The Python gesture state machine. It needs no camera. | See its [README](interface/README.md). Tests are in `interface/test_state_machine.py` |
+| `test-model/` | The standalone Python MediaPipe recognizer used for baseline results. | See its [README](test-model/README.md) |
+| `companion-app/` | An unfinished Electron UI prototype (tiling layout). Its panels are placeholders and are not connected to tmux or the recognizer. Do not treat it as the shipped companion. | See its README |
+| `playground/mediapipe-example/` | The legacy checkpoint scaffold, kept for reference only. | Not part of the product |
+
+The intent protocol, the command schema, and its meanings are in [`docs/design.md`](docs/design.md) and [`docs/commands.md`](docs/commands.md). Do not change them without review from both container owners (R-4).
+
+CI is `.github/workflows/ci.yml` and runs the companion's tests on macOS. There is no lint, format, or security job yet. If a task needs one, ask rather than adding it.
+
+## Still to be added
+
+| Gap                                                                                                                    | Owner             |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| The stack for the C multiplexer and the recognizer's final language and toolchain (ADR-0001 fixes the architecture)    | Justin Lee        |
+| Lint and format rules, and the config file locations                                                                   | Justin Lee        |
+| Testing conventions for the C multiplexer and the Python recognizer                                                    | Justin Lee        |
+| Documentation conventions: docstrings, comments, when an ADR is required                                               | Farzaan Wadiwalla |
+| Known sharp edges and code not to touch                                                                                | Justin Lee        |
+| Release and packaging process                                                                                          | Justin Lee        |
+| The completed tool registry above                                                                                      | Tobi Kohn         |
