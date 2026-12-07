@@ -111,6 +111,6 @@ The team set these before collecting any data. Each one is measured in the winte
 - **Which gestures map to which commands?** Owner: Farzaan Wadiwalla. Answered by the recognizer spike, 2026-11-17, before FR-5 is built. Default mapping accepted by the team on 2026-12-01: [`commands.md`](commands.md).
 - **Do we use MediaPipe's predefined gestures (RFC-002) or our own classifier on hand landmarks (risk R-8)?** Owner: Tobias Kohn. Decided by 2026-11-17, from the same spike.
 - **What are the final numbers for NFR-1, NFR-3, and NFR-4?** Owner: Farzaan Wadiwalla. Set from the spike baseline by 2026-11-24.
-- **Does the product support only macOS, or Linux as well?** Owner: Justin Lee. Decided by 2026-11-22, before the first pre-release.
-- **Which license does the repository use?** Owner: Justin Lee. Decided by team vote before the first pre-release, 2026-11-22.
+- **Does the product support only macOS, or Linux as well?** Owner: Justin Lee. Answered for fall: macOS only, because the release and CI target macOS. Linux support is not committed and is revisited in winter.
+- **Which license does the repository use?** Owner: Justin Lee. Open: the repository has no `LICENSE` file yet, and C-6 requires a license that allows public redistribution. Decided by team vote before the first pre-release is published.
 - **Does closing a pane by gesture (FR-8) belong in the product at all, or only by keyboard?** Owner: Havel Konda. Decided after the first team testing of FR-5 and FR-6, by 2026-12-04.
