@@ -69,8 +69,8 @@ These follow the ISO/IEC 25010 checklist. Interaction capability and flexibility
 - **NFR-2** (Should: users won't adopt a multiplexer that slows their output), performance: Printing a 10 MB text file in a pane takes no more than twice as long as printing it in the host terminal without the multiplexer.
 - **NFR-3** (Must: below this, users stop trusting the gestures), reliability, provisional: Each supported gesture triggers its intended command in at least 90% of 20 attempts, per tester, on three different laptops under normal indoor lighting.
 - **NFR-4** (Must: a misfire interrupts work), reliability, provisional: Over 30 minutes of normal keyboard work with recognition on and no gestures attempted, the recognizer emits at most one command.
-- **NFR-5** (Must: video of people is the project's one sensitive asset), security: No camera frame is written to disk or sent over the network. Only labels, scores, timestamps, and derived landmark coordinates leave the recognizer.
-  Acceptance: during a 10-minute session, the recognizer process opens no connection to another host and writes no image or video file.
+- **NFR-5** (Must: protect camera and recognition data), security: Process camera frames locally in memory. Only labels, scores, timestamps, and derived landmark coordinates leave the recognizer. Any future saved camera-derived data consists of sequences of MediaPipe-extracted hand landmarks.
+  Acceptance: during a 10-minute session, the recognizer opens no connections to another host and writes no camera image or video. If capture is added, inspect a saved sample locally to confirm it contains only the landmark sequence.
 - **NFR-6** (Must: terminal contents can include secrets), security: The channel that carries commands into the multiplexer accepts connections only from the user running it.
   Acceptance: a second local user account cannot connect to it.
 - **NFR-7** (Must: the team cannot test what it cannot run without a camera), maintainability: The recognizer's command logic and the multiplexer's layout logic each run their tests in CI with no camera, no display, and no human input.
@@ -83,9 +83,9 @@ These are limits the team did not choose and cannot drop. They carry no priority
 - **C-1 Course schedule.** The walking skeleton must install on a machine outside the team by fall week 10 (2026-11-30 to 2026-12-06), and Repo Checkpoint 2 checks it in that week. Week 9 (2026-11-23 to 2026-11-29) is Thanksgiving week.
 - **C-2 Mentor agreement.** The project is student-proposed, so the production target needs Prof. Guyer's agreement in place of a partner's (risk R-12).
 - **C-3 Hardware.** Development and testing use the team members' own laptops and built-in webcams. The project has no dedicated camera hardware and no lab machine.
-- **C-4 Camera data.** Video of a recognizable person may not be committed, shared, or sent to an AI tool, under the confidentiality boundary in `AGENTS.md`. Only derived coordinate output may leave the machine that captured it, so tests and fixtures use landmark data, never frames.
+- **C-4 Camera data and secrets.** Keep camera frames local and in memory. Keep all saved user capture data and classification training and test datasets out of the repository, including landmark-only data. Repo-local datasets belong in ignored `data/` or `datasets/` directories and secrets belong in ignored `.env` files. See the [confidentiality boundary](../AGENTS.md#confidentiality-boundary).
 - **C-5 Testing with people.** Sessions with people outside the team are subject to whatever approval the course requires, which is still being confirmed (risk R-15).
-- **C-6 Third-party licenses.** Every dependency, model, and dataset must carry a license that allows redistribution in a public repository and a public release.
+- **C-6 Third-party licenses.** Dependencies and model artifacts included in the repository or a release need licenses that allow that redistribution. Use local training and test datasets within their license terms. Verify separately that trained weights can be released.
 - **C-7 macOS distribution.** macOS Gatekeeper blocks or warns on downloaded apps that are not signed and notarized. Signing requires a paid Apple Developer Program account, which nobody funds today (risk R-9).
 
 ## Success metrics
@@ -106,10 +106,13 @@ The team set these before collecting any data. Each one is measured in the winte
 - A hosted service or user accounts. The product runs entirely on the user's machine.
 - Collecting a gesture video dataset.
 
+## Resolved recognizer decision
+
+- **Gesture classification (Tobias Kohn, R-8).** On 2026-11-27 the team selected Option B from [RFC-002](rfcs/2026-11-22-rfc-final-tobias.md#decision) for the first expansion. Train a still-gesture classifier using MediaPipe hand landmarks. Option C remains a possible later extension for motion. See [ADR-0003](adr/0003-landmark-gesture-classifier.md).
+
 ## Open questions
 
 - **Which gestures map to which commands?** Owner: Farzaan Wadiwalla. Answered by the recognizer spike, 2026-11-17, before FR-5 is built. Default mapping accepted by the team on 2026-12-01: [`commands.md`](commands.md).
-- **Do we use MediaPipe's predefined gestures (RFC-002) or our own classifier on hand landmarks (risk R-8)?** Owner: Tobias Kohn. Decided by 2026-11-17, from the same spike.
 - **What are the final numbers for NFR-1, NFR-3, and NFR-4?** Owner: Farzaan Wadiwalla. Set from the spike baseline by 2026-11-24.
 - **Does the product support only macOS, or Linux as well?** Owner: Justin Lee. Decided by 2026-11-22, before the first pre-release.
 - **Which license does the repository use?** Owner: Justin Lee. Decided by team vote before the first pre-release, 2026-11-22.
