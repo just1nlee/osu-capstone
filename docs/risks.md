@@ -11,11 +11,11 @@ This is the project's only risk register. It is reviewed at every sprint plannin
 ## Open
 
 **R-1** team, H/H (repository work began in week 5; the week 10 deployment is a graded milestone).
-Repository work started in fall week 5, leaving five weeks for the walking skeleton; if it is not running end to end by week 10, the deployment milestone at Repo Checkpoint 2 is missed.
+Repository work started in fall week 5, leaving five weeks for the walking skeleton; if it is not running end to end by week 10, the deployment milestone at Repo Checkpoint 2 is missed. As of 2026-12-06 the tmux companion runs end to end (demo videos in `docs/assignments/sprint-notes-4.md`); the install by someone outside the team is the remaining step.
 
 - Owner: Havel Konda
 - Mitigate: cut the skeleton to the thinnest slice (one gesture produces one intent that moves focus between two panes), and keep only skeleton work on the Sprint 2 board.
-- Trigger: the skeleton is not running end to end on one laptop by 2026-11-20.
+- Trigger: no one outside the team has installed the release by the Repo Checkpoint 2 deadline, 2026-12-06.
 
 **R-2** technical, M/H (untested on our hardware; every gesture feature depends on it).
 Hand-tracking accuracy on ordinary laptop webcams is unmeasured; if it is poor under normal lighting and angles, gestures misfire and the objective fails.
@@ -70,7 +70,7 @@ Unsigned macOS builds are blocked or warned against by Gatekeeper. The fall rele
 - Start by: before the first packaged build in winter, decide whether to request an Apple Developer Program account ($99/year) for signing. The earlier date of 2026-12-04 passed without a decision.
 
 **R-10** business, M/M (unconfirmed; the objective depends on it).
-Nobody outside the team has tried gesture control of panes; if gestures are slower or more tiring than keyboard shortcuts, users keep the keyboard and the project's value is unproven.
+Nobody outside the team has tried gesture control of panes as of 2026-12-06; if gestures are slower or more tiring than keyboard shortcuts, users keep the keyboard and the project's value is unproven. The Definition of Shipped names the evaluators and the winter sessions that will test this.
 
 - Owner: Havel Konda
 - Mitigate: scope gestures to navigation and layout only; run a timed comparison against keyboard shortcuts in winter user sessions.
@@ -80,8 +80,8 @@ Nobody outside the team has tried gesture control of panes; if gestures are slow
 Week 9 is Thanksgiving week, reducing team capacity right before the week 10 deployment.
 
 - Owner: Havel Konda
-- Mitigate: cut a release candidate by the end of week 8 and keep week 9 for fixes only.
-- Trigger: no release candidate by 2026-11-22.
+- Mitigate: cut a release candidate by the end of week 8 and keep week 9 for fixes only. The first pre-release, built from the Repo Checkpoint 2 commit, is now the release candidate.
+- Trigger: no release candidate by 2026-11-22. This fired: the GitHub Releases page was empty on 2026-12-06.
 
 **R-12** business, L/H (the mentor is responsive; the checkpoint milestone depends on it).
 The project is student-proposed, so the production target (the week 10 release installable from GitHub Releases on a machine outside the team) needs the mentor's agreement. Prof. Guyer reviews the team's sprints at the biweekly mentor meetings and has agreed to the target. The tmux companion, not the C multiplexer, is now the fall walking skeleton, as recorded in docs/design.md.
@@ -92,9 +92,9 @@ The project is student-proposed, so the production target (the week 10 release i
 - Trigger: the mentor changes the target, or the written record does not exist by the Definition of Shipped deadline in winter week 3.
 
 **R-13** business, L/H (one volunteer needed; the deployment evidence depends on it).
-Deployment evidence at Repo Checkpoint 2 requires someone outside the team to install the build on their own machine; without a volunteer, deployment cannot be shown.
+Deployment evidence at Repo Checkpoint 2 requires someone outside the team to install the build on their own machine; without a volunteer, deployment cannot be shown. As of 2026-12-06 no outside install has happened; the install is the last step before submission.
 
-- Start by: 2026-11-22, ask the mentor or a classmate outside the team.
+- Start by: 2026-12-06, ask the mentor or a classmate outside the team. The earlier start-by of 2026-11-22 passed.
 - Owner: Havel Konda
 - Mitigate: line up two volunteers in case one is unavailable.
 - Trigger: no confirmed volunteer by 2026-11-29.
@@ -109,7 +109,7 @@ The repository is public, so a committed secret, camera recording, or test parti
 **R-15** business, L/M (rules for testing with people outside the team are unconfirmed; winter testing depends on them).
 Winter user sessions involve people outside the team; if the course requires an approval for that and it is not requested in time, user testing slips.
 
-- Start by: 2026-12-04, ask the course instructors what approval user testing needs.
+- Start by: 2026-12-08, ask the course instructors what approval user testing needs. The earlier start-by of 2026-12-04 passed.
 - Owner: Havel Konda
 - Trigger: no answer from the instructors by the first week of winter term.
 
