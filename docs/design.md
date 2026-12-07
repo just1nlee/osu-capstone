@@ -10,9 +10,7 @@ The architecture is the hybrid option in [RFC-001](rfcs/2026-11-22-rfc-final-jus
 
 ## What exists today
 
-Two early pieces of the multiplexer exist under `terminal-emulator/`. `main.c` runs one shell in a PTY, and `bus/` implements the intent protocol below and prints each command it receives (`bin/command-bus`). The checkpoint scaffold in `playground/mediapipe-example` is an Electron color picker that demonstrates MediaPipe gesture recognition. The team plans to record the scaffold's finding in an ADR and then remove it.
-
-The [tmux gesture companion](../playground/mediapipe_tmux_companion/README.md) is a separate prototype. Its Electron renderer runs the stock MediaPipe recognizer. The main process dispatches mapped actions to tmux and opens an embedded client on the selected session. [Companion CI](../.github/workflows/ci.yml) exercises the command path with real tmux and synthetic gesture results on macOS. The separate [tiling UI prototype](../companion-app/README.md) has placeholder gesture and multiplexer actions.
+Two early pieces of the multiplexer exist under `terminal-emulator/`. `main.c` runs one shell in a PTY, and `bus/` implements the intent protocol below and prints each command it receives (`bin/command-bus`). The checkpoint scaffold in `playground/mediapipe-example` is an Electron color picker that demonstrates MediaPipe gesture recognition. The team plans to record the scaffold's finding in an ADR and then remove it. The [tmux gesture companion](../playground/mediapipe_tmux_companion/README.md) is a separate prototype for mapping gestures to pane commands. [Companion CI](../.github/workflows/ci.yml) exercises the prototype with real tmux and synthetic gesture results on macOS.
 
 ## Architecture
 
@@ -174,14 +172,12 @@ sequenceDiagram
 | Data | Where it lives | Lifetime |
 | --- | --- | --- |
 | Camera frames | Recognizer memory only | One frame. Never written to disk or sent anywhere (NFR-5, C-4). |
-| Hand landmarks, pose label, confidence | Recognizer memory | Transient. If recognition capture is added, persist only sequences of MediaPipe-extracted hand landmarks. |
+| Hand landmarks, pose label, confidence | Recognizer memory | Transient. Recorded landmark sequences are the test fixtures, committed as coordinates only. |
 | Layout tree, focused pane, pane grids | Multiplexer memory | The life of the multiplexer. Nothing is persisted, and detach/reattach is a non-goal. |
 | Command log (label, command, timestamp) | A local file written by the multiplexer, off by default | Only when switched on for SM-2 measurement. The multiplexer writes it because it sees both gesture and keyboard commands. Contains no frames and no terminal contents. |
 | Key bindings and gesture-to-command map | Config file in the user's config directory | Persistent, edited by the user (FR-15). Format is deferred. |
 
 Terminal contents can include secrets, so they never leave the multiplexer process and are not logged.
-
-Keep saved user recognition data, training datasets, and test datasets outside Git. Within a checkout, store local data under `data/` or `datasets/` and secrets in `.env`. The [root ignore rules](../.gitignore) cover these paths.
 
 ## Deployment
 
@@ -191,20 +187,17 @@ Keep saved user recognition data, training datasets, and test datasets outside G
 
 **Runtime shape.** The user starts the multiplexer in their terminal, and it creates the socket. The recognizer is started separately, or later by the companion app. macOS asks for camera permission on first use.
 
-## Recognizer decisions
-
-The team selected the Python MediaPipe API on 2026-11-10. On 2026-11-27 the team chose [RFC-002 Option B](rfcs/2026-11-22-rfc-final-tobias.md#decision) for the product recognizer's first expansion. MediaPipe supplies hand landmarks and a classifier trained by the team identifies still poses. Option C remains a possible extension for motion gestures. Pose labels stay inside the recognizer, so the intent protocol does not change. The [tmux prototype](../playground/mediapipe_tmux_companion/docs/MEDIAPIPE_RECOGNITION.md) still uses the stock model. See [ADR-0003](adr/0003-landmark-gesture-classifier.md) for the decision and validation plan.
-
 ## Deferred decisions
 
 Each is deferred on purpose because it is cheap to reverse or not needed for the skeleton. Each gets an ADR when it is made.
 
 - **VT parsing: our own parser or a library (libvterm or libghostty-vt).** The skeleton's terminal core handles only a shell prompt. Decided by the R-5 trigger date, 2026-11-24. This comes after the first pre-release on purpose: that pre-release ships with the minimal core, and the decision applies from the second pre-release on.
-- **How to package the Python recognizer** into a release that installs on a machine without a development setup.
+- **The recognizer's language and how it is packaged** into a release that installs on a machine without a development setup. Needed before the first pre-release, 2026-11-22.
+- **Gesture classification: MediaPipe's predefined gestures or our own classifier on landmarks.** This is an open question in the requirements, answered by the R-2 spike. Only the recognizer's internals change, because the intent protocol does not carry poses as commands.
 - **Which pose maps to which command.** It is a config value, so it can change without touching code.
 - **Preset layouts (FR-7):** the protocol has no layout command yet. The command, and which layouts it cycles through in what order, are still to be designed.
 - **Config file format and location** (FR-15).
-- **The product companion app's internals**, including how to present a local camera preview and diagnostics within NFR-5. Winter.
+- **The companion app's internals**, including how the debug view receives frames without breaking NFR-5. Winter.
 - **Linux support and code signing.** These are open questions in the requirements and R-9.
 
 ## Open technical questions
@@ -218,7 +211,7 @@ Each is deferred on purpose because it is cheap to reverse or not needed for the
 
 ## Testing
 
-- **Recognizer:** unit-test the state machine and thresholds with synthetic label/confidence/timestamp sequences (NFR-7). Replay held-out landmark sequences for model evaluation using a local dataset kept outside Git.
+- **Recognizer:** unit-test the state machine and thresholds with synthetic label/confidence/timestamp sequences, and the recognition path with recorded landmark fixtures. No camera is needed (NFR-7).
 - **Multiplexer:** unit-test layout-tree operations and intent validation. Integration-test by replaying intent lines into the socket of a headless multiplexer and comparing the resulting layout tree to the expected one. **Headless** means the test harness starts the multiplexer on a pseudo-terminal it owns instead of a real host terminal, with a test-only flag that makes the multiplexer write its layout tree and focused pane as JSON to a file after each command. The harness reads that file and discards the screen output. No host terminal or display is needed.
 - **Protocol:** a snapshot test of the schema file fails on any change, so a contract change cannot merge unnoticed (R-4).
 - **Manual, per release:** live webcam recognition, rendering `vim` and `btop` in two host terminals (FR-11), and the outside install (NFR-8).

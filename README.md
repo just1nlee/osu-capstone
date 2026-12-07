@@ -10,8 +10,7 @@ The architecture is decided; the product is still at prototype stage:
 
 - **Planned product:** a C terminal multiplexer, separate headless gesture recognizer, and optional Electron companion app ([ADR-0001](docs/adr/0001-hybrid-multiplexer-architecture.md), [design](docs/design.md)).
 - **C prototype:** the command bus validates and prints intents; it does not yet control panes.
-- **tmux prototype:** an [Electron companion](playground/mediapipe_tmux_companion/README.md) owns camera recognition and gesture mappings. Its embedded terminal and your usual terminal can attach to the same tmux session.
-- **Product UI prototype:** [`companion-app/`](companion-app/README.md) explores a tiling UI. Its gesture and multiplexer actions are placeholders.
+- **tmux prototype:** a separate Electron companion maps gestures to actions in an existing tmux session.
 - **Legacy checkpoint scaffold:** `playground/mediapipe-example` is an Electron/MediaPipe color picker, not the companion app or planned product.
 
 ## Legacy checkpoint scaffold
@@ -87,7 +86,7 @@ npm ci
 ./start-companion.sh
 ```
 
-Requires Node.js 22.12 or newer. The launcher creates or reuses session `work` on socket `gesture-demo` and attaches both your terminal and the companion's embedded terminal to it. Pass a name with `./start-companion.sh review` to use a different session. In **Gesture mappings**, choose a function for a pose and save. Then choose **Turn camera on** to request macOS camera access and try the pose. See the [companion guide](playground/mediapipe_tmux_companion/README.md) for separate startup instructions and [gesture mapping details](playground/mediapipe_tmux_companion/docs/GESTURE_MAPPINGS.md).
+Requires Node.js 22.12 or newer. The launcher creates or reuses tmux session `work` on socket `gesture-demo`, starts the companion, and attaches your terminal to tmux. In the companion, choose the session, save a gesture mapping, turn on the camera, and make the gesture to test pane/window actions. See the [companion guide](playground/mediapipe_tmux_companion/README.md) for separate startup instructions and [gesture mapping details](playground/mediapipe_tmux_companion/docs/GESTURE_MAPPINGS.md).
 
 ## What it does
 
@@ -106,14 +105,14 @@ Out of scope this year: wearable and EMG hardware, and an agent-driven command p
 | Phase | Complete before | Goal |
 | ----- | --------------- | ---- |
 | 1     | 11/22           | Define the input schema and build a webcam-based recognizer using MediaPipe's built-in gestures |
-| 2     | 1/16            | Connect the Python recognizer to the multiplexer command bus |
+| 2     | 1/16            | Integrate the recognizer into the multiplexer and map recognition output to terminal commands |
 | 3     | 2/14            | Expand the Phase 2 demo, harden edge cases, and measure performance |
 | 4     | Stretch goal    | Glasses-mounted camera |
 
 **Phase 1 (before 11/22)**
 
 - Identify the input schema, for example thumbs up maps to "open panel".
-- Establish a webcam baseline using MediaPipe's built-in gestures. This is the recognizer in the tmux companion and `test-model/`.
+- Build a webcam-based gesture recognizer, starting from MediaPipe's built-in gestures (RFC-002, proposed). Whether we also need our own classifier on hand landmarks is an open question in [`docs/requirements.md`](docs/requirements.md).
 
 **Phase 2 (before 1/16)**
 
@@ -121,7 +120,7 @@ Out of scope this year: wearable and EMG hardware, and an agent-driven command p
 - Map the model's recognition output to a terminal command.
 - Add integration tests.
 
-For the product, the recognizer maps a stabilized pose to an intent such as `focus` and sends it to the multiplexer over a local socket. On 2026-11-27 the team selected [RFC-002 Option B](docs/rfcs/2026-11-22-rfc-final-tobias.md#decision) for the first expansion beyond the built-in poses. We will train a still-gesture classifier on MediaPipe landmarks and may later add motion classification under Option C. [Architecture decision](docs/adr/0003-landmark-gesture-classifier.md)
+The intended flow: thumbs up, the model detects the gesture, it outputs the mapping "open panel", which becomes a command (for example Cmd+P), and the action occurs.
 
 **Phase 3 (before 2/14)**
 
@@ -133,9 +132,11 @@ For the product, the recognizer maps a stabilized pose to an intent such as `foc
 
 - Glasses-mounted camera. Wearable hardware is out of scope this year (see above), so this is only pursued if the team and mentor agree to bring it in scope.
 
+Any recorded test data must contain derived hand-landmark coordinates only, never raw frames or recognizable video.
+
 ## Privacy
 
-Camera input is processed locally in memory. The tmux companion saves mappings and functions as settings. If it ever saves recognition data, it will save only sequences of MediaPipe-extracted hand landmarks. Keep user captures and training and test datasets out of Git. Store local data under `data/` or `datasets/` and secrets in `.env`, which the [root ignore rules](.gitignore) cover. See the [confidentiality boundary](AGENTS.md#confidentiality-boundary).
+Camera input is processed locally. Raw camera frames are never saved, transmitted, or committed. Only derived coordinate output may be shared or committed. See the confidentiality boundary in [`AGENTS.md`](AGENTS.md).
 
 ## Documentation
 
@@ -158,7 +159,7 @@ Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first. In short:
 - Trunk-based development. `main` is protected; open a pull request and squash merge after one approving review.
 - Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`).
 - Architecture, scope, and stack decisions need a team vote and an ADR in `docs/adr/`.
-- Keep secrets and datasets out of Git. See [Security, Data & Secrets](CONTRIBUTING.md#security-data--secrets).
+- Never commit secrets, `.env`, or camera footage.
 
 ## Team
 

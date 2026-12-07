@@ -34,4 +34,4 @@ Chosen option: **C**, by team majority vote. The multiplexer and its terminal co
 
 ### Left open
 
-The VT parsing approach and the build and test toolchain remain deferred. See the [recognizer decisions](../design.md#recognizer-decisions) for the later Python and classifier choices.
+The recognizer's language, the VT parsing approach, and the build and test toolchain. See Deferred decisions in [`docs/design.md`](../design.md).
