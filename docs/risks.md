@@ -17,17 +17,19 @@ Repository work started in fall week 5, leaving five weeks for the walking skele
 - Mitigate: cut the skeleton to the thinnest slice (one gesture produces one intent that moves focus between two panes), and keep only skeleton work on the Sprint 2 board.
 - Trigger: no one outside the team has installed the release by the Repo Checkpoint 2 deadline, 2026-12-06.
 
-**R-2** technical, M/H (untested on our hardware; every gesture feature depends on it).
-Hand-tracking accuracy on ordinary laptop webcams is unmeasured; if it is poor under normal lighting and angles, gestures misfire and the objective fails.
+**R-2** technical, M/H (the repository contains only a limited single-environment baseline; three-laptop results are not documented).
+The available webcam results do not establish accuracy under normal lighting and viewing angles across the team's laptops; poor hand tracking would cause misfires and undermine the objective.
 
+- Status (2026-12-06): the repository does not document completion of the three-laptop spike due 2026-11-17. [`baseline-model-results.md`](../test-model/baseline-model-results.md) contains one limited live-stream sample: 334 predictions over about 43.3 seconds, with a provisional 12/15 attempt estimate for `Closed_Fist`; the other gesture rows are estimates. The log lacks attempt IDs and presentation timestamps, and it does not measure end-to-end latency or results across multiple laptops. The committed evidence is insufficient to determine whether the spike was completed elsewhere.
 - Owner: Farzaan Wadiwalla
-- Mitigate: spike MediaPipe landmark stability on three different laptops.
+- Mitigate: repeat the [baseline test plan](../test-model/baseline-test-plan.md) on three laptops, recording attempt-level results and timestamps without saving camera frames.
 - Contingency: shrink the gesture set to the most separable poses.
 - Trigger: the spike is not done by 2026-11-17, or it shows poses the classifier cannot separate.
 
 **R-3** technical, M/H (no confirm step by design; closing a pane ends its process).
 Gestures execute the moment they are recognized; a false positive on a destructive intent closes a pane and kills whatever was running in it.
 
+- Status (2026-12-06): FR-8 is listed as open in [`requirements.md`](requirements.md), with the decision assigned to Havel. [`commands.md`](commands.md) describes a one-second `Closed_Fist` hold and a higher threshold; the Sprint 3 note reports that hold in the tmux prototype. I found no measured destructive threshold, controlled false-positive test, or report of unintended closes in the repository; this does not establish whether such testing or incidents occurred outside it.
 - Owner: Farzaan Wadiwalla
 - Mitigate: open-set rejection, so low-confidence or unknown poses emit no intent, and a higher confidence threshold for destructive intents than for navigation.
 - Trigger: any unintended destructive intent during team testing.
@@ -35,8 +37,9 @@ Gestures execute the moment they are recognized; a false positive on a destructi
 **R-4** technical, M/H (three components build against it; expensive to reverse).
 The intent schema is the contract between the recognizer and the multiplexer; an unreviewed change breaks one side silently and forces rework on both.
 
+- Status (2026-12-06): the repository has no snapshot test for a canonical schema file, the gap identified by the 2026-11-10 trigger. The protocol is described in [`design.md`](design.md) and [`commands.md`](commands.md), and implemented in the C intent header; the header and command table have CODEOWNERS entries. The repository documentation does not confirm that GitHub's "Require review from Code Owners" setting is enabled, and the documented branch rule requires only one approval. The repository evidence therefore shows partial mitigation; it cannot establish whether additional controls were configured elsewhere.
 - Owner: Farzaan Wadiwalla
-- Mitigate: keep the schema in one versioned file, add a snapshot test that fails on any change to it, and require review from both component owners through CODEOWNERS.
+- Mitigate: keep the schema in one versioned file, add a snapshot test that fails on any change to it, and require review from both component owners. CODEOWNERS routes reviews to both owners, but the current branch rule requires only one approval, so it does not enforce both-owner approval by itself.
 - Trigger: no schema file with its snapshot test by 2026-11-10, or a schema change merged without both owners' review.
 
 **R-5** technical, M/H (nobody on the team has written a VT parser; the C terminal core is the largest unknown in the winter systems work).
@@ -57,6 +60,7 @@ All multiplexer and terminal core work is owned by one person; if they are away,
 **R-8** team, M/M (pretrained models cover the hard part; the classifier is still new to us).
 No team member has prior computer vision or ML experience; if the classifier takes longer to learn than planned, gesture work slips behind the multiplexer.
 
+- Status (2026-12-06): the original 2026-11-20 trigger date passed. Its wording predates the 2026-12-01 selection of a custom landmark classifier and does not distinguish it from MediaPipe's stock classifier. The repository contains stock-model baseline results but no evidence that the selected landmark classifier has been trained or evaluated; work outside the repository is not reflected here.
 - Owner: Farzaan Wadiwalla
 - Mitigate: reuse pretrained MediaPipe hand tracking and train a small classifier on landmarks under [RFC-002 Option B](adr/0003-landmark-gesture-classifier.md), selected 2026-12-01. Keep the stock classifier as the baseline and ask the mentor for reading on open-set rejection.
 - Trigger: no classifier recognizing two poses by 2026-11-20.
@@ -129,7 +133,7 @@ The tmux experiment showed that gesture control of a multiplexer works, but ever
 | ------------------------------------------------------------------------------------------------------ | ----------------------- | ---------- |
 | GitHub's [main ruleset](https://github.com/just1nlee/osu-capstone/rules/25840210) requires a PR and one approval and blocks force-pushes | Updates subject to the ruleset | Active. Actors with bypass permission can skip enforcement. |
 | [Definition of Done](../CONTRIBUTING.md#definition-of-done) requires passing CI before merge           | Every change            | Team policy. GitHub does not enforce a required status check as of 2026-12-06. |
-| CODEOWNERS on the intent source, header, and command table (`.github/CODEOWNERS`), requiring a code owner  | The intent protocol (R-4) | 2026-12-06 |
+| CODEOWNERS entries on the intent source, header, and command table (`.github/CODEOWNERS`); enforcement setting not verified | Review routing for the intent protocol (R-4) | Entries added 2026-12-06 |
 | CODEOWNERS on `.github/workflows/` and `CONTRIBUTING.md`, requiring the Quality Owner's review          | CI and release changes  | 2026-12-06 |
 
 GitHub accepted the direct docs push in commit [`7d6e92c`](https://github.com/just1nlee/osu-capstone/commit/7d6e92c) while the local docs branch tracked `origin/main`. [PR #57](https://github.com/just1nlee/osu-capstone/pull/57) reverted it. The [contribution workflow](../CONTRIBUTING.md#pull-requests--reviews) requires feature branches and one approving review. The repository owner can enforce that workflow for everyone by removing bypass entries from the ruleset.
