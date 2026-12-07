@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { mkdtemp, rm, access, readFile, writeFile } = require('node:fs/promises');
+const { access, appendFile, copyFile, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { dirname, join, resolve } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
@@ -291,11 +291,12 @@ test('ending a session checks its identity and leaves other sessions intact', as
   assert.equal((await tmux.discover()).status, 'empty');
 });
 
-test('launcher reuses the exact default or named session and passes its ID and socket to npm', async t => {
+test('launcher checks prerequisites, reuses installed dependencies, and attaches to the exact session', async t => {
   const candidate = process.env.TMUX_TEST_BINARY || await resolveTmuxPath();
   const binary = candidate === 'tmux' ? (await exec('which', ['tmux'])).stdout.trim() : resolve(candidate);
   const folder = await mkdtemp('/tmp/companion-launch-');
-  const launcher = resolve(__dirname, '../start-companion.sh');
+  const appFolder = join(folder, 'app');
+  const launcher = join(appFolder, 'start-companion.sh');
   const env = {
     ...process.env,
     PATH: folder + ':' + process.env.PATH,
@@ -312,6 +313,19 @@ test('launcher reuses the exact default or named session and passes its ID and s
     await rm(folder, { recursive: true, force: true });
   });
 
+  await mkdir(appFolder);
+  await Promise.all(['start-companion.sh', 'package.json', 'package-lock.json'].map(file =>
+    copyFile(resolve(__dirname, '..', file), join(appFolder, file))));
+  await cp(resolve(__dirname, '../scripts'), join(appFolder, 'scripts'), { recursive: true });
+  await writeFile(join(folder, 'uname'), [
+    '#!/bin/sh',
+    'echo "${COMPANION_TEST_OS-Darwin}"',
+    '',
+  ].join('\n'), { mode: 0o700 });
+  const isolatedTools = { cwd: folder, env: { ...env, PATH: folder }, timeout: 4000 };
+  await symlink('/usr/bin/dirname', join(folder, 'dirname'));
+  await assert.rejects(exec(launcher, [], isolatedTools), { code: 1, stderr: /tmux is missing/ });
+
   // Record the interactive attach, which requires a TTY, and run setup against real tmux.
   await writeFile(join(folder, 'tmux'), [
     '#!/bin/sh',
@@ -322,21 +336,64 @@ test('launcher reuses the exact default or named session and passes its ID and s
     'exec "$COMPANION_LAUNCH_TEST_TMUX" -f /dev/null "$@"',
     '',
   ].join('\n'), { mode: 0o700 });
+  await assert.rejects(exec(launcher, [], isolatedTools), { code: 1, stderr: /Node\.js is missing/ });
+  await symlink(process.execPath, join(folder, 'node'));
+  await assert.rejects(exec(launcher, [], isolatedTools), { code: 1, stderr: /npm is missing/ });
+
   await writeFile(join(folder, 'npm'), [
     '#!/bin/sh',
+    'set -e',
+    'if [ "$1" = ci ]; then',
+    '  echo "$*" >> "$TMPDIR/npm-installs"',
+    '  if [ "${COMPANION_TEST_FAIL_INSTALL-}" = 1 ]; then exit 42; fi',
+    "  node <<'NODE'",
+    "const { mkdirSync, writeFileSync } = require('node:fs');",
+    "const { dependencies, devDependencies } = require('./package.json');",
+    'for (const name of Object.keys({ ...dependencies, ...devDependencies })) {',
+    '  mkdirSync("node_modules/" + name, { recursive: true });',
+    '  writeFileSync("node_modules/" + name + "/package.json", "{}");',
+    '}',
+    "mkdirSync('node_modules/.bin', { recursive: true });",
+    "writeFileSync('node_modules/.bin/electron', '', { mode: 0o700 });",
+    'NODE',
+    '  sh -c "$(node -p \'require(\"./package.json\").scripts.postinstall\')"',
+    '  exit 0',
+    'fi',
     'echo "startup log"',
     'printf "%s|%s|%s|%s|%s\\n" "$PWD" "$1" "$TMUX_COMPANION_SOCKET_NAME" "${TMUX_COMPANION_SOCKET_PATH-unset}" "$TMUX_COMPANION_SESSION_ID" >> "$TMPDIR/npm-launches"',
     '',
   ].join('\n'), { mode: 0o700 });
 
+  await assert.rejects(exec(launcher, [], {
+    cwd: folder, env: { ...env, COMPANION_TEST_OS: 'Linux' }, timeout: 4000,
+  }), { code: 1, stderr: /requires macOS/ });
+  await assert.rejects(access(join(folder, 'npm-installs')), { code: 'ENOENT' });
+  await assert.rejects(exec(launcher, [], {
+    cwd: folder, env: { ...env, COMPANION_TEST_FAIL_INSTALL: '1' }, timeout: 4000,
+  }), { code: 42 });
+  await assert.rejects(access(join(folder, 'attach-args')), { code: 'ENOENT' });
+  await assert.rejects(access(join(folder, 'npm-launches')), { code: 'ENOENT' });
+
   const panes = new Map();
   const expectedLaunches = [];
   const ids = { work: '$0', 'demo session': '$1', 'literal #{pid};': '$2' };
-  for (const args of [[], ['demo session'], ['demo session'], ['literal #{pid};'], ['literal #{pid};'], []]) {
+  const launchesToCheck = [
+    { args: [], installs: 2 },
+    { args: ['demo session'], installs: 2 },
+    { args: ['demo session'], changeLockfile: true, installs: 3 },
+    { args: ['literal #{pid};'], installs: 3 },
+    { args: ['literal #{pid};'], removeDependency: true, installs: 4 },
+    { args: [], installs: 4 },
+  ];
+  for (const { args, installs, changeLockfile, removeDependency } of launchesToCheck) {
+    if (changeLockfile) await appendFile(join(appFolder, 'package-lock.json'), '\n');
+    if (removeDependency) await rm(join(appFolder, 'node_modules/node-pty/package.json'));
     const [name = 'work'] = args;
     const id = ids[name];
     expectedLaunches.push(dirname(launcher) + '|start|gesture-demo|unset|' + id);
     await exec(launcher, args, { cwd: folder, env, timeout: 4000 });
+    const installLog = await readFile(join(folder, 'npm-installs'), 'utf8');
+    assert.deepEqual(installLog.trim().split('\n'), Array(installs).fill('ci --include=dev'));
     const launchesPath = join(folder, 'npm-launches');
     let launches = [];
     for (let attempt = 0; attempt < 80; attempt++) {

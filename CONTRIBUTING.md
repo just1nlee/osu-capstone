@@ -75,7 +75,7 @@ A change merges only when every check below passes. A check marked **Not yet bui
 | ---------------------------------- | -------------------------------------------------------- | ------------- | -------- | ----------------- |
 | Automated tests pass               | CI jobs `test` and `c-tests` in `.github/workflows/ci.yml` | Active now  | n/a      | Justin Lee        |
 | Lint and format clean              | CI job `lint` in `.github/workflows/ci.yml`              | Not yet built | Winter   | Justin Lee        |
-| One approving review               | Branch protection rule on `main`                         | Active now    | n/a      | Justin Lee        |
+| One approving review               | Team policy and the GitHub ruleset for `main`             | Active now    | n/a      | Justin Lee        |
 | Linked to an issue                 | Pull request template checkbox, `Closes #N`              | Not yet built | Winter   | Havel Konda       |
 | Docs updated when behavior changes | Pull request template checkbox, verified by the reviewer | Not yet built | Winter   | Farzaan Wadiwalla |
 | No secrets committed               | CI job `security` in `.github/workflows/ci.yml`          | Not yet built | Winter   | Tobi Kohn         |
@@ -100,6 +100,7 @@ Keep the norm workable: size issues to one sprint, review within 24 weekday hour
 
 ## Pull Requests & Reviews
 
+- Work on a feature branch, including in worktrees based on `main`. Check the upstream with `git branch -vv`. On the first push, use `git push -u origin <branch>` to set the upstream to the matching remote branch.
 - Open the pull request against `main` and fill in the template. Havel adds the template in Sprint 1.
 - Keep it under roughly 400 changed lines. If it is larger, say why in the description or split it.
 - Get one approving review before merging. Do not approve your own pull request.
@@ -118,13 +119,13 @@ Keep the norm workable: size issues to one sprint, review within 24 weekday hour
 - Nothing merges to `main` with a failing required job. CI red on `main` for more than 48 hours triggers the conflict path in the Team Charter.
 - There is no deploy stage. This project ships a desktop application, not a hosted service. Packaging is under Release Process.
 
-## Security & Secrets
+## Security, Data & Secrets
 
 - **Reporting a vulnerability.** Report it privately to Justin in Microsoft Teams. Do not open a public issue. He acknowledges within 24 weekday hours.
-- **Never commit** passwords, API keys, credentials, or ONID logins, anywhere in the repository, including tests, comments, and commit history. Use `.env`.
-- **Never commit** raw camera footage or any still frame showing a recognizable person. Commit only derived coordinate output. See the confidentiality boundary in `AGENTS.md`.
+- **Store secrets in `.env`.** Keep passwords, API keys, credentials, and ONID logins out of commits, tests, and comments.
+- **Keep capture and datasets local.** Camera frames stay in memory. Any future app capture saved to disk contains only a sequence of MediaPipe-extracted landmarks. Keep user captures and training and test datasets out of Git. Use `data/` or `datasets/` for local data in a checkout. The [root ignore rules](.gitignore) cover those directories and `.env`. Tests in Git can generate synthetic inputs in code. See the [confidentiality boundary](AGENTS.md#confidentiality-boundary).
 - **Dependency updates.** Justin reviews them weekly once dependencies exist. Tobi chooses the automated update tooling in Sprint 2.
-- **Scanning.** Tobi adds secret scanning and dependency scanning as the `security` CI job in Sprint 2.
+- **Scanning.** GitHub secret scanning and push protection are enabled for the repository. The Definition of Done tracks the planned CI security job.
 
 ## Documentation Expectations
 

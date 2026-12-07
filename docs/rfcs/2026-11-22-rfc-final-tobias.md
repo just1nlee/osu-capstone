@@ -1,17 +1,17 @@
-# RFC-004: Supporting Custom Hand Gestures and Configurable Keybindings
+# RFC-002: Supporting Custom Hand Gestures and Configurable Keybindings
 
 Project 60: Vision-Based Gesture Control for Terminal Multiplexers
 
 Tobias Kohn <kohnto@oregonstate.edu>
 
-| Field         | Value                                                   |
-| ------------- | ------------------------------------------------------- |
-| Author        | Tobias Kohn                                             |
-| Date          | 2026-10-25 (revised 2026-11-22)                         |
-| Status        | Proposed                                                |
-| Decision Date |                                                         |
+| Field         | Value                                                 |
+| ------------- | ----------------------------------------------------- |
+| Author        | Tobias Kohn                                           |
+| Date          | 2026-10-25 (revised 2026-11-22)                        |
+| Status        | Accepted                                              |
+| Decision Date | 2026-12-01                                            |
 | Deciders      | Farzaan Wadiwalla, Havel Konda, Justin Lee, Tobias Kohn |
-| Superseded By | None   
+| Superseded By | None                                                  |
 
 ## Problem and Context
 
@@ -94,9 +94,7 @@ The team read through each resources documentation to verify facts and weigh in 
 
 ## Decision
 
-**Status: Proposed**
-
-The proposal is **Option B** for the first expansion of gesture recognition. Train a still-gesture classifier on HaGRIDv2 landmarks and let users bind supported poses to existing pane actions. Adopt Option C if directional throws improve pane navigation and meet the verification targets. Keep Option D as the fallback if the HaGRIDv2 model cannot meet the release requirements. Team acceptance is pending.
+The team accepted **Option B** for the first expansion of gesture recognition at the biweekly mentor meeting with Prof. Guyer on 2026-12-01. We will train a still-gesture classifier on HaGRIDv2 landmarks and let users bind supported poses to existing pane actions. **Option C** remains a possible follow-up if motion gestures improve pane navigation and meet the verification targets. Keep **Option D** as the baseline and fallback. See [Sprint 4 notes](../assignments/sprint-notes-4.md#3-top-risk-and-decisions) and [ADR-0003](../adr/0003-landmark-gesture-classifier.md).
 
 ## References
 

@@ -6,16 +6,17 @@ The companion uses your webcam to trigger commands in a local tmux session. The 
 
 ## Start
 
-Install Node.js 22.12 or newer and tmux. Set up `test-model/models/gesture_recognizer.task` once per checkout to enable camera recognition. The companion and Python baseline read that same file. You can open the app for settings and tmux discovery while the model file is absent. [Model download and checksum](docs/MEDIAPIPE_RECOGNITION.md#shared-model-and-setup)
+Install tmux and Node.js 22.12 or newer with npm. The launcher checks that you're on macOS and that these tools are available on `PATH`. Set up `test-model/models/gesture_recognizer.task` once per checkout to enable camera recognition. The companion and Python baseline read that same file. You can open the app for settings and tmux discovery while the model file is absent. [Model download and checksum](docs/MEDIAPIPE_RECOGNITION.md#shared-model-and-setup)
 
 Run these commands from the repository root on macOS.
 
 ~~~sh
 brew install tmux
 cd playground/mediapipe_tmux_companion
-npm ci
 ./start-companion.sh
 ~~~
+
+On first launch, the script runs `npm ci --include=dev` to install Electron and the other locked dependencies. It reuses a complete install on later launches. It installs again if the receipt is missing, a required package is missing, or the dependency files, Node.js version, or architecture change. Installation must succeed before the launcher opens or creates a tmux session.
 
 [The launcher](start-companion.sh) creates or reuses the `work` session on the named socket `gesture-demo`. Give it a session name to use a different session on that socket, for example `./start-companion.sh review` or `./start-companion.sh 'Demo workspace'`. The launcher passes the exact session ID to Electron and attaches your terminal to that same session. The camera starts off on a fresh launch.
 
@@ -27,7 +28,7 @@ Use **End session** in the embedded terminal header to end the selected session 
 
 ### Start tmux and the companion separately
 
-Run `npm start` from the companion directory to open the companion on its own. It uses the default tmux socket unless you set it explicitly.
+Run `npm ci` once, then `npm start` from the companion directory to open the companion on its own. It uses the default tmux socket unless you set it explicitly.
 
 Start tmux from your normal terminal with **tmux new-session -s work** or attach to an existing session. If the companion is already open, click **Refresh sessions**. If the first nonempty session list contains one entry, the app selects it automatically. With multiple entries, choose a session tab. Detached sessions also appear. The app keeps a valid selection across renames and new sessions. If the selection is lost, choose a session explicitly to resume gesture actions.
 
@@ -51,7 +52,7 @@ Use **Function Manager** to see what each built-in function runs. Enter a name a
 
 All functions trigger when a mapped gesture stabilizes. Only the selected session receives gestures, and switching to a disabled tab stops capture. Closing protects the last pane or window. [Target requirements](docs/GESTURE_MAPPINGS.md#target-requirements)
 
-The **MediaPipe** tab shows the local preview, gesture, confidence, handedness and landmarks in the full result, inference timing, and the last action. Freeze output holds the displayed result. The log and inference continue when the tab is hidden. Camera capture stops when you turn it off, quit, lock the screen, or put the Mac to sleep. Turn it on again after unlocking or waking. If macOS blocks the camera, check **System Settings → Privacy & Security → Camera**.
+The **MediaPipe** tab shows the local preview, gesture, confidence, handedness and landmarks in the full result, inference timing, and the last action. Freeze output holds the displayed result. The log and inference continue when the tab is hidden. Camera capture stops when you turn it off, quit, lock the screen, or put the Mac to sleep. Turn it on again after unlocking or waking. **Turn camera on** requests access from Electron after the shared model is found. If macOS blocks access, check **System Settings → Privacy & Security → Camera**.
 
 ## Architecture and development
 
@@ -133,12 +134,12 @@ npm run test:app
 ~~~
 
 - **npm test** covers selection, persistence, command preparation, gesture stabilization, cooldown and release, and shared model routing.
-- **npm run test:tmux** uses real disposable tmux servers to check discovery, target resolution, pane moves, session identity checks, and default and named launcher session reuse.
+- **npm run test:tmux** uses disposable tmux servers to check discovery, target resolution, pane moves, session identity, and exact launcher session reuse. The launcher test simulates npm installation to check prerequisites, retry after failure, and reuse of current dependencies.
 - **npm run test:app:ci** launches Electron with the embedded PTY stubbed out. A synthetic recognizer feeds gesture results through the renderer, IPC, and dispatcher into real tmux sessions. The test checks relaunch, session creation and confirmation, MediaPipe tab navigation, per-session mappings, background dispatch, and tmux survival on quit. Run it locally on a graphical macOS desktop with tmux.
-- **npm run test:app** runs the same smoke test with the shared model and generated video. It needs the shared model file, a graphical macOS desktop, and tmux. The test injects a synthetic pose label to check dispatch. A physical-camera and real-pose check is a separate manual step.
+- **npm run test:app** runs the same smoke test with the shared model and generated video. The PTY remains stubbed. It needs the shared model file, a graphical macOS desktop, and tmux. The test injects a synthetic pose label to check dispatch. A physical-camera and real-pose check is a separate manual step.
 - Set `TMUX_TEST_BINARY` to the absolute path of a tmux executable to run against that version. Without it, the integration suite resolves tmux through its normal binary lookup, and the app smoke test uses tmux on `PATH`.
 
-For a manual camera check, use a disposable two-pane session and map **Thumb up** to **Next Pane**. Confirm that holding the pose fires once, that a release allows it to fire again, and that hiding the companion still permits dispatch. Test screen lock and sleep with capture enabled, then confirm the camera stays off on return until you re-enable it. End the selected session and check that the session tabs require a fresh selection. Keep these checks separate from the automated synthetic-input results.
+Before a demo, run `./start-companion.sh checkpoint-demo` with a disposable session name. Type in the embedded terminal and confirm the same output appears in your usual terminal. Resize the companion window and confirm the embedded terminal reflows. With two panes open, map **Thumb up** to **Next Pane**. Confirm that holding the pose fires once, that release allows it to fire again, and that hiding the companion still permits dispatch. Test screen lock and sleep with capture enabled, then confirm the camera stays off until you re-enable it. End the disposable session and check that both clients detach and gestures await a fresh selection.
 
 ## Documentation
 
