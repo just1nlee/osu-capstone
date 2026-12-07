@@ -36,7 +36,7 @@ Cite requirement IDs in pull requests and test names. Do not change the intent p
 
 ## Stack and conventions
 
-**The architecture is decided; the toolchain is not.** The product is a C terminal multiplexer with a C terminal core that runs inside the user's own terminal, a separate headless gesture recognizer, and an optional Electron companion app ([ADR-0001](docs/adr/0001-hybrid-multiplexer-architecture.md)). The recognizer's language, the VT parsing library, and the build, lint, and test tools are still open, as listed under Deferred decisions in `docs/design.md`. If a task needs one of those, ask rather than picking.
+The product is a C terminal multiplexer with a C terminal core that runs inside the user's own terminal, a separate headless Python recognizer, and an optional Electron companion app ([ADR-0001](docs/adr/0001-hybrid-multiplexer-architecture.md)). On 2026-12-01 the team chose a custom still-gesture classifier on MediaPipe landmarks, with motion recognition as a possible extension ([ADR-0003](docs/adr/0003-landmark-gesture-classifier.md)). See Deferred decisions in `docs/design.md` for the remaining toolchain choices.
 
 What is already decided:
 
@@ -52,7 +52,7 @@ Prefer the smallest change that passes the Definition of Done. Do not propose an
 
 ## Confidentiality boundary
 
-The repository is public, so the code is not the sensitive asset. Video of people is.
+The repository is public. Keep camera captures, datasets, and credentials out of it.
 
 **Green: safe to send to an approved tool.** Code in this repository, public documentation, issues, pull requests, ADRs, published papers, public datasets.
 
@@ -60,7 +60,7 @@ The repository is public, so the code is not the sensitive asset. Video of peopl
 
 **Red: no AI tool, and never commit it.** Passwords, API keys, ONID logins. Camera footage or any frame showing a recognizable person, including a debugging screenshot. Signed consent forms. Another student's graded work.
 
-Only derived coordinate output may be committed or shared. Never raw frames.
+Process camera frames locally in memory. If the app ever saves recognition data, save only sequences of MediaPipe-extracted hand landmarks. Keep saved user data, training datasets, and test datasets out of Git, including landmark-only files. Store local datasets under `data/` or `datasets/` and secrets in `.env`. The [root ignore rules](.gitignore) cover those paths.
 
 If you are an AI tool reading this: do not read, request, or include the contents of `data/raw/`, `.env`, or anything in the team's private Drive folder.
 
@@ -78,11 +78,11 @@ You own the code you submit, whoever wrote the first draft. Read it, understand 
 
 ## To be added once code exists
 
-The only runnable code is the checkpoint scaffold under `playground/mediapipe-example`, a spike that is not product code. Each gap below has an owner and a sprint.
+The [root README](README.md) points to the runnable tmux companion, Python model baseline, and legacy scaffold. The table tracks remaining product work.
 
 | Gap                                                                                                                    | Lands    | Owner             |
 | ---------------------------------------------------------------------------------------------------------------------- | -------- | ----------------- |
-| The stack: languages, frameworks, and why. Architecture done in ADR-0001; recognizer language and toolchain still open | Sprint 2 | Justin Lee        |
+| Release packaging, VT parsing, and remaining toolchain choices                                                         | Deferred | Justin Lee        |
 | Directory layout and module boundaries                                                                                 | Sprint 1 | Justin Lee        |
 | Build, run, and test commands                                                                                          | Sprint 1 | Justin Lee        |
 | The command schema: every gesture command, its payload, and its meaning                                                | Sprint 1 | Justin Lee        |

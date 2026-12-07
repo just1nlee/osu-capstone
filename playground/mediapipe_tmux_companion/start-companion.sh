@@ -3,6 +3,11 @@ set -e
 
 CDPATH= cd "$(dirname "$0")"
 
+fail() {
+  printf '%s\n' "$1" >&2
+  exit 1
+}
+
 # Use a dedicated named tmux socket for the demo.
 socket=gesture-demo
 # Use an exact session name on the demo socket, defaulting to work.
@@ -17,6 +22,34 @@ case "$session" in
     exit 2
     ;;
 esac
+
+[ "$(uname -s)" = Darwin ] || fail "The tmux companion launcher requires macOS."
+command -v tmux >/dev/null 2>&1 || fail "tmux is missing from PATH. Install it with brew install tmux."
+command -v node >/dev/null 2>&1 || fail "Node.js is missing from PATH. Install Node.js 22.12 or newer."
+command -v npm >/dev/null 2>&1 || fail "npm is missing from PATH. Install npm with Node.js 22.12 or newer."
+node -e '
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  process.exitCode = major > 22 || (major === 22 && minor >= 12) ? 0 : 1;
+' || fail "The companion requires Node.js 22.12 or newer."
+
+install_lock=.companion-install-lock
+install_dependencies() (
+  mkdir "$install_lock" 2>/dev/null ||
+    fail "Could not lock dependency setup. If no setup is running, remove $PWD/$install_lock and try again."
+  trap 'rmdir "$install_lock"' EXIT
+  trap 'exit 1' HUP INT TERM
+
+  if ! node scripts/dependency-install.cjs; then
+    printf 'Installing companion dependencies with npm ci…\n'
+    npm ci --include=dev
+    node scripts/dependency-install.cjs ||
+      fail "Companion dependencies are incomplete. Check that npm lifecycle scripts are enabled and try again."
+  fi
+)
+
+if [ -d "$install_lock" ] || ! node scripts/dependency-install.cjs; then
+  install_dependencies
+fi
 
 # Check for an exact session name on this socket. Suppress errors during the check.
 session_target="=$session"

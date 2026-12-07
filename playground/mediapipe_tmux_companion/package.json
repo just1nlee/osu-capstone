@@ -9,7 +9,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "postinstall": "node scripts/prepare-pty.cjs",
+    "postinstall": "node scripts/prepare-pty.cjs && node scripts/dependency-install.cjs --record",
     "start": "electron .",
     "test": "node --test tests/session.test.cjs tests/config.test.mjs tests/functions.test.mjs tests/gesture-gate.test.mjs tests/dispatch.test.cjs tests/protocol.test.cjs",
     "test:tmux": "node --test tests/tmux.integration.test.cjs",
