@@ -31,3 +31,16 @@ jobs:
         run: npm run test:tmux
       - name: Run Electron session-control and gesture smoke tests
         run: npm run test:app:ci
+
+  c-tests:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: terminal-emulator
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build the multiplexer prototype and the command bus
+        run: sh build.sh
+      - name: Run the intent protocol tests
+        run: bin/test-intent
