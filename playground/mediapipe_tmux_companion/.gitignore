@@ -1,4 +1,5 @@
 node_modules/
+/.companion-install-lock/
 *.task
 *.tflite
 .DS_Store

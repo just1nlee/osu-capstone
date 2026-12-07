@@ -34,7 +34,9 @@ The companion refreshes the selected session every three seconds. Both attached 
 
 ## Embedded terminal and session lifecycle
 
-The [launcher](../start-companion.sh) accepts an optional session name, defaults to `work`, and looks up the exact name on `gesture-demo`. It passes the session ID as `TMUX_COMPANION_SESSION_ID` and attaches the outside terminal by that same ID. When the launcher starts a second Electron instance, the original instance receives the requested socket and ID and handles the switch. A plain `npm start` brings the running instance forward with its current selection.
+The [launcher](../start-companion.sh) checks for macOS, tmux, Node.js 22.12 or newer, and npm. It checks the recorded npm install before starting tmux. When dependencies need installation, it runs `npm ci --include=dev` under a per-checkout lock so concurrent launches cannot reinstall the same dependency tree. See [setup](../README.md#start).
+
+The launcher accepts an optional session name, defaults to `work`, and looks up the exact name on `gesture-demo`. It passes the session ID as `TMUX_COMPANION_SESSION_ID` and attaches the outside terminal by that same ID. When the launcher starts a second Electron instance, the original instance receives the requested socket and ID and handles the switch. A plain `npm start` brings the running instance forward with its current selection.
 
 The [embedded terminal](../electron/terminal.cjs) attaches a `tmux attach-session` client to the selected tab's session. Both clients see the same pane processes and layout while attached to the same session. tmux handles window sizing for multiple clients. The companion's client detaches when its window hides or minimizes, the rendering process shuts down, or another session is selected. Reopening the window attaches a new client to the selected session.
 

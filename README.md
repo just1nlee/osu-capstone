@@ -83,11 +83,10 @@ curl -fL \
   'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task' \
   -o test-model/models/gesture_recognizer.task
 cd playground/mediapipe_tmux_companion
-npm ci
 ./start-companion.sh
 ```
 
-Requires Node.js 22.12 or newer. The launcher creates or reuses session `work` on socket `gesture-demo` and attaches both your terminal and the companion's embedded terminal to it. Pass a name with `./start-companion.sh review` to use a different session. In **Gesture mappings**, choose a function for a pose and save. Then choose **Turn camera on** to request macOS camera access and try the pose. See the [companion guide](playground/mediapipe_tmux_companion/README.md) for separate startup instructions and [gesture mapping details](playground/mediapipe_tmux_companion/docs/GESTURE_MAPPINGS.md).
+Requires Node.js 22.12 or newer with npm. The launcher checks the prerequisites and runs `npm ci` when the companion dependencies need installation. It creates or reuses session `work` on socket `gesture-demo` and attaches both your terminal and the companion's embedded terminal to it. Pass a name with `./start-companion.sh review` to use a different session. In **Gesture mappings**, choose a function for a pose and save. Then choose **Turn camera on** to request macOS camera access and try the pose. See the [companion guide](playground/mediapipe_tmux_companion/README.md) for separate startup instructions and [gesture mapping details](playground/mediapipe_tmux_companion/docs/GESTURE_MAPPINGS.md).
 
 ## What it does
 
