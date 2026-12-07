@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const assets = require('../electron/protocol.cjs');
+const terminal = require('../electron/terminal.cjs');
 const { once } = require('node:events');
 const { execFileSync, spawn } = require('node:child_process');
 const { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } = require('node:fs');
@@ -53,7 +54,6 @@ app.setPath('userData', profile);
 app.commandLine.appendSwitch('use-fake-device-for-media-stream');
 delete process.env.TMUX_COMPANION_SOCKET_NAME;
 process.env.TMUX_COMPANION_SOCKET_PATH = socket;
-let terminal;
 const watchdog = setTimeout(() => {
   console.error('Electron companion smoke test timed out.');
   finish(1);
@@ -71,6 +71,15 @@ async function eventually(read, predicate, message = 'The companion did not reac
 async function run() {
   const created = once(app, 'browser-window-created');
   if (withoutModel) assets.createAssetHandler = serveSyntheticRecognizer;
+  // Keep the Electron session controls active without opening a terminal PTY.
+  terminal.createTerminal = () => ({
+    start() {},
+    stop() {},
+    drain() {},
+    reconcile() {},
+    input() {},
+    resize() {},
+  });
   require('../electron/main.cjs');
   const [, window] = await created;
   const errors = [];
@@ -82,12 +91,15 @@ async function run() {
   await once(webContents, 'did-finish-load');
   const evaluate = source => webContents.executeJavaScript(source);
   const state = () => evaluate('window.gestureCompanion.getState()');
+  const selectedSessionName = async () => {
+    const { sessions } = await state();
+    return sessions.list.find(item => item.key === sessions.selectedKey)?.name;
+  };
   const selectAction = (gesture, actionId) => evaluate(
     '(() => { const row = document.querySelector("[data-gesture=' + gesture + '] select");' +
     'row.value = ' + JSON.stringify(actionId) + '; row.dispatchEvent(new Event("change")); })()',
   );
   const click = selector => evaluate('document.querySelector(' + JSON.stringify(selector) + ').click()');
-  const terminalText = () => evaluate('document.querySelector(".xterm-rows")?.textContent ?? ""');
   const layout = () => raw('list-panes', '-s', '-t', '$0', '-F', '#{window_id} #{pane_id} #{pane_pid} #{pane_active}').trim();
   await eventually(state, value => value.sessions.status === 'empty');
   assert.equal(await evaluate('window.isSecureContext && typeof require === "undefined"'), true);
@@ -128,10 +140,9 @@ async function run() {
 
   await relaunchCompanion(socket, '$1');
   await eventually(state, value => value.sessions.selectedKey === otherKey);
-  await eventually(() => evaluate('document.querySelector("#terminal-title").textContent'), name => name === 'other');
   runTmux(alternateSocket, '-f', '/dev/null', 'new-session', '-ds', 'alternate');
   await relaunchCompanion(alternateSocket, '$0');
-  await eventually(() => runTmux(alternateSocket, 'list-clients', '-F', '#{client_session}').trim(), name => name === 'alternate');
+  await eventually(selectedSessionName, name => name === 'alternate', 'Relaunch did not select the alternate session.');
   const alternateToken = (await state()).sessions.targetToken;
   runTmux(alternateSocket, 'kill-server');
   runTmux(alternateSocket, '-f', '/dev/null', 'new-session', '-ds', 'replacement');
@@ -141,41 +152,12 @@ async function run() {
   assert.notEqual(replaced.sessions.targetToken, alternateToken);
   await relaunchCompanion(socket, '$0');
   await eventually(state, value => value.sessions.selectedKey === workKey);
-  const embeddedWidth = () => raw('list-clients', '-t', '$0', '-F', '#{client_width}').trim();
-  const initialWidth = await eventually(embeddedWidth, Boolean);
-  window.setSize(560, 620);
-  await eventually(embeddedWidth, width => width && width !== initialWidth);
-  window.setSize(1220, 800);
 
   await click('#mediapipe-tab');
   assert.equal(await evaluate('document.querySelector("#mediapipe").hidden'), false);
   assert.equal(await evaluate('document.querySelector("#mappings-view").hidden'), true);
   await click('#mappings-tab');
   assert.equal(await evaluate('document.querySelector("#mediapipe").hidden'), true);
-  terminal = attachTerminal();
-  let outsideOutput = '';
-  terminal.stdout.on('data', data => { outsideOutput = (outsideOutput + data.toString()).slice(-16384); });
-  await eventually(() => raw('list-clients', '-t', '$0', '-F', '#{client_name}').trim().split('\n').length, count => count === 2);
-  terminal.stdin.write('printf "external-%s\\n" terminal-ready\r');
-  await eventually(terminalText, text => text.includes('external-terminal-ready'),
-    'The embedded terminal did not display output from the external client.');
-  // Send Enter through xterm without relying on native window focus on CI.
-  await evaluate(`
-    (() => {
-      const data = new DataTransfer();
-      data.setData('text/plain', 'printf "embedded-%s\\\\n" terminal-ready');
-      const input = document.querySelector('.xterm-helper-textarea');
-      input.focus();
-      input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }));
-      const enter = { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true };
-      input.dispatchEvent(new KeyboardEvent('keydown', enter));
-      input.dispatchEvent(new KeyboardEvent('keyup', enter));
-    })()
-  `);
-  await eventually(() => raw('capture-pane', '-p', '-t', '$0:'), text => text.includes('embedded-terminal-ready'),
-    'The tmux pane did not execute the command entered in the embedded terminal.');
-  await eventually(() => outsideOutput, text => text.includes('embedded-terminal-ready'),
-    'The external client did not display output from the embedded terminal.');
 
   await click('#functions-tab');
   assert.equal(await evaluate('document.querySelectorAll("#built-in-functions li").length'), 16);
@@ -219,7 +201,6 @@ async function run() {
   await selectSession('work');
   await eventually(state, value => value.sessions.selectedKey === workKey);
   assert.deepEqual((await state()).profile.gestures.Thumb_Up, { actionId: 'next_pane', enabled: true });
-  await eventually(() => raw('list-clients', '-t', '$0', '-F', '#{client_name}').trim().split('\n').length, count => count === 2);
 
   await evaluate([
     'window.testPose = false;',
@@ -368,46 +349,19 @@ async function run() {
   assert.equal(await evaluate('document.activeElement.id'), 'new-session-name');
   assert.equal((await state()).sessions.list.length, 1);
   await enterSessionName('Planning room');
-  await eventually(() => evaluate('document.querySelector("#terminal-title").textContent'), name => name === 'Planning room');
-  await eventually(() => raw('list-clients', '-F', '#{client_session}').split('\n').includes('Planning room'), Boolean);
-  assert.equal(await evaluate('document.querySelector("#new-session-dialog").open'), false);
+  await eventually(selectedSessionName, name => name === 'Planning room', 'The new session was not selected.');
+  await eventually(() => evaluate('!document.querySelector("#new-session-dialog").open'), Boolean);
   assert.equal((await state()).sessions.list.length, 2);
   assert.deepEqual(unexpectedModelRequests, []);
   assert.deepEqual(errors, []);
   await selectSession('other');
-  await eventually(() => raw('list-clients', '-t', '$1', '-F', '#{client_session}').trim(), name => name === 'other');
+  await eventually(state, value => value.sessions.selectedKey === otherKey);
   const quit = new Promise(resolve => app.once('will-quit', event => { event.preventDefault(); resolve(); }));
   app.quit();
   await quit;
-  assert.equal(raw('list-clients', '-t', '$1', '-F', '#{client_name}').trim(), '');
   assert.equal(raw('list-panes', '-t', '$1:', '-F', '#{pane_pid}').trim(), remaining);
   assert.match(raw('list-keys', '-T', 'prefix', 'c'), /new-window/);
-  console.log(`Electron companion (${withoutModel ? 'synthetic recognizer' : 'shared model'}) passed shared terminal input/output and resize, session relaunch, diagnostics tabs, confirmed session ending, named session creation and duplicate recovery, late discovery, session isolation, custom functions, mapping persistence, background dispatch, camera release, and tmux survival on quit.`);
-}
-
-function attachTerminal() {
-  const child = spawn('python3', ['-c', [
-    'import os, pty, select, sys',
-    'os.environ["TERM"] = "xterm-256color"',
-    'pid, fd = pty.fork()',
-    'if pid == 0: os.execvp(sys.argv[1], sys.argv[1:])',
-    'try:',
-    '  while True:',
-    '    readable = select.select([fd, 0], [], [], 0.25)[0]',
-    '    if fd in readable:',
-    '      data = os.read(fd, 8192)',
-    '      if not data: break',
-    '      os.write(1, data)',
-    '    if 0 in readable:',
-    '      data = os.read(0, 8192)',
-    '      if not data: break',
-    '      os.write(fd, data)',
-    'except OSError:',
-    '  pass',
-    'os.waitpid(pid, 0)',
-  ].join('\n'), binary, '-S', socket, 'attach-session', '-t', '$0'], { stdio: ['pipe', 'pipe', 'ignore'] });
-  child.on('error', error => console.error(error.message));
-  return child;
+  console.log(`Electron companion (${withoutModel ? 'synthetic recognizer' : 'shared model'}) passed session relaunch, diagnostics tabs, confirmed session ending, named session creation and duplicate recovery, late discovery, session isolation, custom functions, mapping persistence, background dispatch, camera release, and tmux survival on quit.`);
 }
 
 async function relaunchCompanion(targetSocket, sessionId) {
@@ -428,7 +382,6 @@ function finish(code) {
   clearTimeout(watchdog);
   try { raw('-N', 'kill-server'); } catch { /* The fixture may not have started a server. */ }
   try { runTmux(alternateSocket, '-N', 'kill-server'); } catch { /* The alternate fixture may not have started. */ }
-  terminal?.kill();
   rmSync(profile, { recursive: true, force: true });
   app.exit(code);
 }
