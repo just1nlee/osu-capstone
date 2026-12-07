@@ -62,11 +62,12 @@ Out of scope this year: wearable and EMG hardware, and an agent-driven command p
 
 ## Run the gesture model by itself
 
-This runs the Python webcam recognizer and prints raw MediaPipe predictions. It does not start tmux or the companion. From the repository root:
+This runs the Python webcam recognizer and prints raw MediaPipe predictions. It does not start tmux or the companion. If your terminal is in the parent `capstone` folder (the prompt ends with `capstone %`), start with `cd osu-capstone` to enter the repository checkout. If you are already in the checkout, skip that line.
 
 **macOS/Linux**
 
 ```sh
+cd osu-capstone
 python3 -m venv test-model/.venv
 source test-model/.venv/bin/activate
 python -m pip install -r test-model/requirements.txt
@@ -80,6 +81,7 @@ python test-model/src/recognize.py
 **Windows PowerShell**
 
 ```powershell
+Set-Location (git rev-parse --show-toplevel)
 py -3 -m venv test-model\.venv
 test-model\.venv\Scripts\Activate.ps1
 python -m pip install -r test-model\requirements.txt
