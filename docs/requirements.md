@@ -55,7 +55,7 @@ Priority labels use MoSCoW (Must, Should, Could), ranking how much the product n
 
 ### Feedback and control
 
-- **FR-12** (Should: a user who cannot see what was recognized cannot correct a misfire): After each command, the multiplexer shows the recognized gesture and the resulting command for at least 1 second.
+- **FR-12** (Should: a user who cannot see what was recognized cannot correct a misfire): After each command, the multiplexer shows the resulting command for at least 1 second. The recognized gesture is shown by the companion app's recognition log, because the intent protocol does not carry the pose label.
 - **FR-13** (Should: users need to switch off the camera without quitting their work): The user turns gesture recognition on and off with one key binding, without restarting the multiplexer. While recognition is off, the camera is released.
   Acceptance: after the toggle, the operating system's camera-in-use indicator turns off.
 - **FR-14** (Could: a convenience on top of FR-13): A desktop companion app registers a system-wide hotkey that turns on the camera and opens a debug view showing the camera feed, the current gesture, and its confidence. Closing the app leaves the multiplexer running.
