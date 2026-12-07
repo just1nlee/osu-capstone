@@ -192,6 +192,10 @@ Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first. In short:
 - Architecture, scope, and stack decisions need a team vote and an ADR in `docs/adr/`.
 - Never commit secrets, `.env`, or camera footage.
 
+## License
+
+MIT. See [`LICENSE`](LICENSE).
+
 ## Team
 
 - Farzaan Wadiwalla
