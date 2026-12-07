@@ -26,11 +26,15 @@ py --version
 If that reports Python 3.8, install Python 3.9 or newer and use that
 interpreter when creating the virtual environment.
 
-From the repository root, create and activate a virtual environment.
+Run these commands from the repository checkout (`osu-capstone`), or from one
+of its subdirectories. If your terminal is in the parent `capstone` folder,
+first run `cd osu-capstone`. The root-detection command below only works from
+inside the checkout; it does not search child folders.
 
 ### macOS/Linux
 
 ```sh
+cd "$(git rev-parse --show-toplevel)"
 python3 -m venv test-model/.venv
 source test-model/.venv/bin/activate
 python -m pip install --upgrade pip
@@ -40,6 +44,7 @@ python -m pip install -r test-model/requirements.txt
 ### Windows
 
 ```powershell
+Set-Location (git rev-parse --show-toplevel)
 py -3 -m venv test-model\.venv
 test-model\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip

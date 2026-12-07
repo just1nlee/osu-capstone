@@ -22,6 +22,7 @@
   - Extended the terminal multiplexer command bus schema to support all core multiplexer commands ([PR #53](https://github.com/just1nlee/osu-capstone/pull/53))
   - Created an intuitive, tiling companion application GUI using Electron ([PR #50](https://github.com/just1nlee/osu-capstone/pull/50))
   - Finished the MediaPipe to existing terminal multiplexer (tmux) experiment ([PR #49](https://github.com/just1nlee/osu-capstone/pull/49)), ([PR #51](https://github.com/just1nlee/osu-capstone/pull/51))
+  - Documented input-method research and a winter feasibility/comparison plan in [RFC-004: Choosing an Input Method for Gesture Control](../rfcs/2026-11-23-rfc-final-farzaan.md). Its recommendation is to keep the webcam as the MVP baseline while evaluating glasses-camera and EMG feasibility; the final input-method decision remains open.
 
 ### Done
 

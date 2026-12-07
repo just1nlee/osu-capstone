@@ -8,7 +8,7 @@ Developers who work in a terminal multiplexer manage panes with prefix-key chord
 
 ## Status
 
-No requirement below is implemented yet. The only runnable code is the scaffold in `playground/mediapipe-example`, which recognizes gestures in an Electron window but implements none of these requirements. Every requirement therefore keeps its acceptance criteria. When one is finished and a test named after it runs in CI, the test's name replaces its criteria.
+The product requirements below are not yet complete. As of 2026-12-06, the repository has a Python webcam-recognizer prototype, a tmux companion experiment that exercises real pane actions, and a C intent-bus prototype. These demonstrate parts of the workflow but do not complete the intended C multiplexer and recognizer integration; the tmux experiment is not the product multiplexer. Keep each requirement's acceptance criteria until the product behavior is implemented and verified. Do not treat a prototype test as proof that the corresponding product requirement is complete.
 
 **Validation.** The project has no external partner, so Prof. Guyer stands in for one. A requirement is **assumed** until the mentor or a user outside the team confirms it. Today every functional and non-functional requirement is assumed. Mark one **confirmed** in the pull request that records the confirmation, and say who confirmed it.
 
@@ -63,7 +63,7 @@ Priority labels use MoSCoW (Must, Should, Could), ranking how much the product n
 
 ## Non-functional requirements
 
-These follow the ISO/IEC 25010 checklist. Interaction capability and flexibility are measured as success metrics instead, because they need users outside the team. The numbers marked **provisional** are the team's first estimates and get reset from the baseline of the recognizer spike (risk R-2, due 2026-11-17).
+These follow the ISO/IEC 25010 checklist. Interaction capability and flexibility are measured as success metrics instead, because they need users outside the team. NFR-1, NFR-3, and NFR-4 are still **provisional** as of 2026-12-06: the recognizer baseline is incomplete, does not measure end-to-end latency, and does not establish false activations during normal work (see R-2 and [`baseline-model-results.md`](../test-model/baseline-model-results.md)).
 
 - **NFR-1** (Must: a gesture slower than the keyboard has no reason to exist), performance, provisional: From the moment a pose becomes stable, the layout change appears on screen within 300 ms at the median and 500 ms at the 95th percentile, over 50 trials on a team laptop.
 - **NFR-2** (Should: users won't adopt a multiplexer that slows their output), performance: Printing a 10 MB text file in a pane takes no more than twice as long as printing it in the host terminal without the multiplexer.
@@ -90,11 +90,11 @@ These are limits the team did not choose and cannot drop. They carry no priority
 
 ## Success metrics
 
-The team set these before collecting any data. Each one is measured in the winter user sessions, or at the point named.
+The team set these before collecting any data. As of 2026-12-06, the repository contains no SM-1 or SM-2 winter-session results. SM-3's fall-week-10 target has passed; R-13 reports that no outside install had happened by the deadline.
 
-- **SM-1 Gestures are worth using.** For a fixed task of five pane actions (split, focus, change layout, focus, close), the median gesture completion time across participants is no more than 1.5 times the median keyboard completion time for the same task in tmux. Collected with a stopwatch log per participant. Decision rule: above 1.5 times, the team rescopes the gesture set before adding anything else (risk R-10).
+- **SM-1 Gestures are worth using.** For a fixed task of five pane actions (split, focus, change layout, focus, close), the median gesture completion time across participants is no more than 1.5 times the median keyboard completion time for the same task in tmux. Collected with a stopwatch log per participant. Decision rule: above 1.5 times, the team rescopes the gesture set before adding anything else (risk R-10). Before collecting data, specify whether "change layout" means the FR-7 next preset layout (not in the current command table) or the accepted `zoom` action, and resolve whether gesture-driven close is in scope (FR-8).
 - **SM-2 Gestures don't get in the way.** Unintended commands average at most 1 per 30 minutes of session time, counted from the recognizer's command log (labels and timestamps only) against the participant's own report. Decision rule: above that rate, raising the confidence and stability thresholds takes priority over new gestures.
-- **SM-3 Someone else can run it.** By fall week 10, at least one person outside the team installs the release build and completes the FR-5 focus action without help from the team (risk R-13). Collected as a written report in a repository issue.
+- **SM-3 Someone else can run it.** By fall week 10, at least one person outside the team installs the release build and completes the FR-5 focus action without help from the team (risk R-13). Collected as a written report in a repository issue. Status: target missed as of 2026-12-06; retain the metric and record any later outside install without claiming the fall deadline was met.
 
 ## Non-goals
 
@@ -106,14 +106,14 @@ The team set these before collecting any data. Each one is measured in the winte
 - A hosted service or user accounts. The product runs entirely on the user's machine.
 - Collecting a gesture video dataset.
 
-## Resolved recognizer decision
+## Resolved decisions
 
+- **Gesture-to-command mapping (team, 2026-12-01).** The default mapping is accepted and documented in [`commands.md`](commands.md).
 - **Gesture classification (Tobias Kohn, R-8).** On 2026-12-01 the team selected Option B from [RFC-002](rfcs/2026-11-22-rfc-final-tobias.md#decision) for the first expansion. Train a still-gesture classifier using MediaPipe hand landmarks. Option C remains a possible later extension for motion. See [ADR-0003](adr/0003-landmark-gesture-classifier.md).
+- **Fall platform.** macOS only; Linux support is not committed and will be revisited in winter.
+- **Repository license (Justin Lee, 2026-12-06).** MIT, recorded in [`LICENSE`](../LICENSE).
 
 ## Open questions
 
-- **Which gestures map to which commands?** Owner: Farzaan Wadiwalla. Answered: the default mapping was accepted by the team on 2026-12-01 and is in [`commands.md`](commands.md).
-- **What are the final numbers for NFR-1, NFR-3, and NFR-4?** Owner: Farzaan Wadiwalla. Open: `test-model/baseline-model-results.md` measured only `Closed_Fist` (about 80% accuracy over 15 attempts) and marks the other rows as estimates, so these numbers stay provisional until the baseline is rerun with measured values.
-- **Does the product support only macOS, or Linux as well?** Owner: Justin Lee. Answered for fall: macOS only, because the release and CI target macOS. Linux support is not committed and is revisited in winter.
-- **Which license does the repository use?** Owner: Justin Lee. Answered: MIT, chosen by the team on 2026-12-06 and added as `LICENSE`. It meets C-6.
-- **Does closing a pane by gesture (FR-8) belong in the product at all, or only by keyboard?** Owner: Havel Konda. Decided after the first team testing of FR-5 and FR-6, by 2026-12-04.
+- **What are the final numbers for NFR-1, NFR-3, and NFR-4?** Owner: Farzaan Wadiwalla. Current provisional targets are 300 ms median / 500 ms p95 for NFR-1, at least 90% intended-command accuracy over 20 attempts per gesture and three laptops for NFR-3, and at most one unintended command in 30 minutes of normal work for NFR-4. Keep them provisional: the current baseline has no end-to-end latency, no complete measured per-gesture accuracy across three laptops, and no 30-minute false-activation run.
+- **Does closing a pane by gesture (FR-8) belong in the product at all, or only by keyboard?** Owner: Havel Konda. The 2026-12-04 decision date passed; no decision is recorded here as of 2026-12-06.
