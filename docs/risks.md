@@ -39,19 +39,19 @@ The intent schema is the contract between the recognizer and the multiplexer; an
 - Mitigate: keep the schema in one versioned file, add a snapshot test that fails on any change to it, and require review from both component owners through CODEOWNERS.
 - Trigger: no schema file with its snapshot test by 2026-11-10, or a schema change merged without both owners' review.
 
-**R-5** technical, M/H (nobody on the team has written a VT parser; the terminal core is on the skeleton's path).
-The custom C terminal core (PTY handling and VT parsing) is the largest unknown in the systems work; if it runs long, the skeleton has no working terminal.
+**R-5** technical, M/H (nobody on the team has written a VT parser; the C terminal core is the largest unknown in the winter systems work).
+The custom C terminal core (PTY handling and VT parsing) is the largest unknown in the systems work. As of 2026-12-06, `terminal-emulator/main.c` runs one shell in a PTY and has no escape-sequence parser, so the 2026-11-24 trigger below fired. The fall walking skeleton now ships through the tmux companion, which takes the parser off the fall critical path; it becomes critical in winter, when our own multiplexer replaces tmux as the target.
 
 - Owner: Justin Lee
-- Mitigate: the skeleton uses a minimal pass-through terminal, so the parser is off the critical path.
+- Mitigate: the fall skeleton targets tmux, so the parser is off the fall critical path.
 - Contingency: vendor libvterm or libghostty-vt for parsing and keep custom C work in the PTY and layout layers.
-- Trigger: the parser does not handle basic escape sequences by 2026-11-24.
+- Trigger: the first winter sprint plan has no assigned work for the parser or for vendoring a library.
 
 **R-7** team, M/M (one owner for the systems side; reviews spread the knowledge).
 All multiplexer and terminal core work is owned by one person; if they are away, the systems side stalls and nobody else can review or fix it.
 
 - Owner: Justin Lee
-- Mitigate: a teammate reviews every systems pull request, and docs/design.md and AGENTS.md describe the systems layer well enough for someone else to continue.
+- Mitigate: a teammate reviews every systems pull request, and docs/design.md and AGENTS.md describe the systems layer well enough for someone else to continue. In sprint 4, Tobi Kohn reviewed and approved the extended command bus (PR #53), and AGENTS.md now lists the layout and the build and test commands for `terminal-emulator/`.
 - Trigger: a systems pull request waits more than three days for a review.
 
 **R-8** team, M/M (pretrained models cover the hard part; the classifier is still new to us).
@@ -62,12 +62,12 @@ No team member has prior computer vision or ML experience; if the classifier tak
 - Trigger: no classifier recognizing two poses by 2026-11-20.
 
 **R-9** technical, M/M (macOS warns on or blocks unsigned apps; a workaround exists).
-Unsigned macOS builds are blocked or warned against by Gatekeeper, which complicates installing the week 10 build on a machine outside the team.
+Unsigned macOS builds are blocked or warned against by Gatekeeper. The fall release runs from source (Node.js, tmux, and a model download), so it ships no `.app` and this risk does not affect the fall install. It returns when the team packages an installable app.
 
 - Owner: Justin Lee
 - Accept for fall, because the workaround is one documented step for the installer.
 - Contingency: release notes give the steps to open an unsigned build.
-- Start by: 2026-12-04, decide whether to request an Apple Developer Program account ($99/year) for signing in winter.
+- Start by: before the first packaged build in winter, decide whether to request an Apple Developer Program account ($99/year) for signing. The earlier date of 2026-12-04 passed without a decision.
 
 **R-10** business, M/M (unconfirmed; the objective depends on it).
 Nobody outside the team has tried gesture control of panes; if gestures are slower or more tiring than keyboard shortcuts, users keep the keyboard and the project's value is unproven.
@@ -84,12 +84,12 @@ Week 9 is Thanksgiving week, reducing team capacity right before the week 10 dep
 - Trigger: no release candidate by 2026-11-22.
 
 **R-12** business, L/H (the mentor is responsive; the checkpoint milestone depends on it).
-The project is student-proposed, so the production target (the week 10 build installable from GitHub Releases on a machine outside the team) needs the mentor's agreement; without it, the Repo Checkpoint 1 milestone is incomplete.
+The project is student-proposed, so the production target (the week 10 release installable from GitHub Releases on a machine outside the team) needs the mentor's agreement. Prof. Guyer reviews the team's sprints at the biweekly mentor meetings and has agreed to the target. The tmux companion, not the C multiplexer, is now the fall walking skeleton, as recorded in docs/design.md.
 
 - Asked: Prof. Alexander Guyer, by Justin Lee, 2026-11-01, over Teams.
 - Owner: Justin Lee
-- Mitigate: confirm at the mentor meeting on 2026-11-03 and record the agreement in docs/design.md.
-- Trigger: no agreement by the end of the 2026-11-03 meeting.
+- Mitigate: keep a dated written record of the agreement (meeting note, email, or Teams message) for the Definition of Shipped.
+- Trigger: the mentor changes the target, or the written record does not exist by the Definition of Shipped deadline in winter week 3.
 
 **R-13** business, L/H (one volunteer needed; the deployment evidence depends on it).
 Deployment evidence at Repo Checkpoint 2 requires someone outside the team to install the build on their own machine; without a volunteer, deployment cannot be shown.
@@ -113,6 +113,13 @@ Winter user sessions involve people outside the team; if the course requires an 
 - Owner: Havel Konda
 - Trigger: no answer from the instructors by the first week of winter term.
 
+**R-17** technical, H/M (found in sprint 4; the end-to-end demo on our own multiplexer depends on it).
+The tmux experiment showed that gesture control of a multiplexer works, but every finding comes from tmux. The C multiplexer's layout tree and pane focus are not built, and the Python recognizer has never been connected to the command bus. These pieces were built separately and have never run together. Winter break comes right before this step, so context could fade.
+
+- Owner: Justin Lee
+- Mitigate: connect the recognizer to the command bus early in winter, before adding commands, and keep docs/design.md and AGENTS.md current so context survives the break.
+- Trigger: no gesture has moved focus in our own multiplexer by the end of the first winter sprint.
+
 ## Safety net plan
 
 ### Review gates on changes that are expensive to undo
@@ -120,19 +127,19 @@ Winter user sessions involve people outside the team; if the course requires an 
 | Gate                                                                                                   | Covers                  | Lands      |
 | ------------------------------------------------------------------------------------------------------ | ----------------------- | ---------- |
 | Branch protection on `main`: pull request required, one approving review, CI must pass, no force-push  | Every change            | In place   |
-| CODEOWNERS on the intent schema file, requiring review from both component owners                      | The intent schema (R-4) | 2026-11-10 |
-| CODEOWNERS on `.github/workflows/` and the release configuration, requiring the Quality Owner's review | CI and release changes  | 2026-11-10 |
+| CODEOWNERS on the intent source, header, and command table (`.github/CODEOWNERS`), requiring a code owner  | The intent protocol (R-4) | 2026-12-06 |
+| CODEOWNERS on `.github/workflows/` and `CONTRIBUTING.md`, requiring the Quality Owner's review          | CI and release changes  | 2026-12-06 |
 
 ### Where changes are exercised before they reach users
 
-1. **Every pull request:** Companion CI runs the companion's unit, real-tmux integration, and Electron smoke tests on macOS. The smoke test uses a synthetic recognizer and requires no camera or model file.
-2. **Pre-release builds:** each release candidate is published to GitHub Releases marked as a pre-release and installed on a team laptop other than the author's before it is promoted to a full release. First pre-release by 2026-11-22.
+1. **Every pull request:** Companion CI runs the companion's unit tests, real-tmux integration tests, and Electron smoke test (synthetic recognizer) on macOS, and a `c-tests` job builds `terminal-emulator/` and runs the 101 intent protocol checks.
+2. **Pre-release builds:** each release candidate is published to GitHub Releases marked as a pre-release and installed on a team laptop other than the author's before it is promoted to a full release. The first pre-release is the Repo Checkpoint 2 build.
 
 ### How a bad change is undone
 
 1. **Bad merge on `main`:** revert the pull request with `git revert`, open the revert as its own pull request, and merge once CI passes. Nobody force-pushes `main`. In place.
-2. **Bad release:** mark the release as a pre-release so it is no longer the latest, and point the release notes at the previous good tag. Tags and release builds are never deleted or rewritten. In effect from the first pre-release, 2026-11-22.
-3. **Bad intent schema change:** the schema carries a version, and each side rejects messages with a version it does not know rather than guessing, so reverting the schema pull request rolls both components back together. In effect from 2026-11-10.
+2. **Bad release:** mark the release as a pre-release so it is no longer the latest, and point the release notes at the previous good tag. Tags and release builds are never deleted or rewritten. In effect from the first pre-release.
+3. **Bad intent schema change:** the schema carries a version, and each side rejects messages with a version it does not know rather than guessing, so reverting the schema pull request rolls both components back together. The intent protocol carries a version today; the snapshot test of a schema file (R-4) is not built yet.
 
 ## Closed
 
