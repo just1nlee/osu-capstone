@@ -1,0 +1,13 @@
+# Review rules from docs/risks.md (safety-net plan) and CONTRIBUTING.md.
+# GitHub only enforces these when branch protection on main has
+# "Require review from Code Owners" turned on.
+
+# CI and release changes need the Quality Owner's review.
+/.github/workflows/   @just1nlee
+/CONTRIBUTING.md      @just1nlee
+
+# The intent protocol is the contract between the recognizer (Farzaan) and the
+# multiplexer (Justin). A change to it needs a code owner's review.
+/terminal-emulator/bus/intent.c   @just1nlee @Farzaanw
+/terminal-emulator/bus/intent.h   @just1nlee @Farzaanw
+/docs/commands.md                 @just1nlee @Farzaanw
