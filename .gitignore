@@ -1,7 +1,3 @@
 .DS_Store
 node_modules/
-
-# Local secrets and data, including user captures and training/test datasets.
 .env
-data/
-datasets/

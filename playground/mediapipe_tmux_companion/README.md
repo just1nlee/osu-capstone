@@ -51,7 +51,7 @@ Use **Function Manager** to see what each built-in function runs. Enter a name a
 
 All functions trigger when a mapped gesture stabilizes. Only the selected session receives gestures, and switching to a disabled tab stops capture. Closing protects the last pane or window. [Target requirements](docs/GESTURE_MAPPINGS.md#target-requirements)
 
-The **MediaPipe** tab shows the local preview, gesture, confidence, handedness and landmarks in the full result, inference timing, and the last action. Freeze output holds the displayed result. The log and inference continue when the tab is hidden. Camera capture stops when you turn it off, quit, lock the screen, or put the Mac to sleep. Turn it on again after unlocking or waking. **Turn camera on** requests access from Electron after the shared model is found. If macOS blocks access, check **System Settings → Privacy & Security → Camera**.
+The **MediaPipe** tab shows the local preview, gesture, confidence, handedness and landmarks in the full result, inference timing, and the last action. Freeze output holds the displayed result. The log and inference continue when the tab is hidden. Camera capture stops when you turn it off, quit, lock the screen, or put the Mac to sleep. Turn it on again after unlocking or waking. If macOS blocks the camera, check **System Settings → Privacy & Security → Camera**.
 
 ## Architecture and development
 
@@ -135,10 +135,10 @@ npm run test:app
 - **npm test** covers selection, persistence, command preparation, gesture stabilization, cooldown and release, and shared model routing.
 - **npm run test:tmux** uses real disposable tmux servers to check discovery, target resolution, pane moves, session identity checks, and default and named launcher session reuse.
 - **npm run test:app:ci** launches Electron with the embedded PTY stubbed out. A synthetic recognizer feeds gesture results through the renderer, IPC, and dispatcher into real tmux sessions. The test checks relaunch, session creation and confirmation, MediaPipe tab navigation, per-session mappings, background dispatch, and tmux survival on quit. Run it locally on a graphical macOS desktop with tmux.
-- **npm run test:app** runs the same smoke test with the shared model and generated video. The PTY remains stubbed. It needs the shared model file, a graphical macOS desktop, and tmux. The test injects a synthetic pose label to check dispatch. A physical-camera and real-pose check is a separate manual step.
+- **npm run test:app** runs the same smoke test with the shared model and generated video. It needs the shared model file, a graphical macOS desktop, and tmux. The test injects a synthetic pose label to check dispatch. A physical-camera and real-pose check is a separate manual step.
 - Set `TMUX_TEST_BINARY` to the absolute path of a tmux executable to run against that version. Without it, the integration suite resolves tmux through its normal binary lookup, and the app smoke test uses tmux on `PATH`.
 
-Before a demo, run `./start-companion.sh checkpoint-demo` with a disposable session name. Type in the embedded terminal and confirm the same output appears in your usual terminal. Resize the companion window and confirm the embedded terminal reflows. With two panes open, map **Thumb up** to **Next Pane**. Confirm that holding the pose fires once, that release allows it to fire again, and that hiding the companion still permits dispatch. Test screen lock and sleep with capture enabled, then confirm the camera stays off until you re-enable it. End the disposable session and check that both clients detach and gestures await a fresh selection.
+For a manual camera check, use a disposable two-pane session and map **Thumb up** to **Next Pane**. Confirm that holding the pose fires once, that a release allows it to fire again, and that hiding the companion still permits dispatch. Test screen lock and sleep with capture enabled, then confirm the camera stays off on return until you re-enable it. End the selected session and check that the session tabs require a fresh selection. Keep these checks separate from the automated synthetic-input results.
 
 ## Documentation
 

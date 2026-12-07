@@ -75,7 +75,7 @@ A change merges only when every check below passes. A check marked **Not yet bui
 | ---------------------------------- | -------------------------------------------------------- | ------------- | -------- | ----------------- |
 | Automated tests pass               | CI job `test` in `.github/workflows/ci.yml`              | Companion     | Sprint 1 | Justin Lee        |
 | Lint and format clean              | CI job `lint` in `.github/workflows/ci.yml`              | Not yet built | Sprint 1 | Justin Lee        |
-| One approving review               | Branch protection rule on `main`                         | Active now    | Sprint 1 | Justin Lee        |
+| One approving review               | Branch protection rule on `main`                         | Not yet built | Sprint 1 | Justin Lee        |
 | Linked to an issue                 | Pull request template checkbox, `Closes #N`              | Not yet built | Sprint 1 | Havel Konda       |
 | Docs updated when behavior changes | Pull request template checkbox, verified by the reviewer | Not yet built | Sprint 1 | Farzaan Wadiwalla |
 | No secrets committed               | CI job `security` in `.github/workflows/ci.yml`          | Not yet built | Sprint 2 | Tobi Kohn         |
@@ -118,11 +118,11 @@ Keep the norm workable: size issues to one sprint, review within 24 weekday hour
 - Nothing merges to `main` with a failing required job. CI red on `main` for more than 48 hours triggers the conflict path in the Team Charter.
 - There is no deploy stage. This project ships a desktop application, not a hosted service. Packaging is under Release Process.
 
-## Security, Data & Secrets
+## Security & Secrets
 
 - **Reporting a vulnerability.** Report it privately to Justin in Microsoft Teams. Do not open a public issue. He acknowledges within 24 weekday hours.
-- **Store secrets in `.env`.** Keep passwords, API keys, credentials, and ONID logins out of commits, tests, and comments.
-- **Keep capture and datasets local.** Camera frames stay in memory. Any future app capture saved to disk contains only a sequence of MediaPipe-extracted landmarks. Keep user captures and training and test datasets out of Git. Use `data/` or `datasets/` for local data in a checkout. The [root ignore rules](.gitignore) cover those directories and `.env`. Tests in Git can generate synthetic inputs in code. See the [confidentiality boundary](AGENTS.md#confidentiality-boundary).
+- **Never commit** passwords, API keys, credentials, or ONID logins, anywhere in the repository, including tests, comments, and commit history. Use `.env`.
+- **Never commit** raw camera footage or any still frame showing a recognizable person. Commit only derived coordinate output. See the confidentiality boundary in `AGENTS.md`.
 - **Dependency updates.** Justin reviews them weekly once dependencies exist. Tobi chooses the automated update tooling in Sprint 2.
 - **Scanning.** Tobi adds secret scanning and dependency scanning as the `security` CI job in Sprint 2.
 
