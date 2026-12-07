@@ -86,7 +86,7 @@ The status line always shows one of `-- INSERT --`, `-- NAVIGATE --`, `-- SPAWN:
 2. Mirror x for the front-facing camera, so "right" is the user's right.
 3. Snap the vector's angle to the nearest of the four axes. If the angle is within ±20° of a diagonal, emit nothing (FR-2).
 
-Direction comes from landmark geometry. The team selected a trainable still-pose classifier on 2026-11-27 to identify which shape is held. The stock MediaPipe labels remain the baseline and fallback. See [ADR-0003](adr/0003-landmark-gesture-classifier.md) and R-8.
+Direction comes from landmark geometry. The team selected a trainable still-pose classifier on 2026-12-01 to identify which shape is held. The stock MediaPipe labels remain the baseline and fallback. See [ADR-0003](adr/0003-landmark-gesture-classifier.md) and R-8.
 
 ## Known sharp edges
 

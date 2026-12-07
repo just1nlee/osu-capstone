@@ -75,7 +75,7 @@ A change merges only when every check below passes. A check marked **Not yet bui
 | ---------------------------------- | -------------------------------------------------------- | ------------- | -------- | ----------------- |
 | Automated tests pass               | CI job `test` in `.github/workflows/ci.yml`              | Companion     | Sprint 1 | Justin Lee        |
 | Lint and format clean              | CI job `lint` in `.github/workflows/ci.yml`              | Not yet built | Sprint 1 | Justin Lee        |
-| One approving review               | Branch protection rule on `main`                         | Active now    | Sprint 1 | Justin Lee        |
+| One approving review               | Team policy and the GitHub ruleset for `main`             | Active now    | n/a      | Justin Lee        |
 | Linked to an issue                 | Pull request template checkbox, `Closes #N`              | Not yet built | Sprint 1 | Havel Konda       |
 | Docs updated when behavior changes | Pull request template checkbox, verified by the reviewer | Not yet built | Sprint 1 | Farzaan Wadiwalla |
 | No secrets committed               | CI job `security` in `.github/workflows/ci.yml`          | Not yet built | Sprint 2 | Tobi Kohn         |
@@ -100,6 +100,7 @@ Keep the norm workable: size issues to one sprint, review within 24 weekday hour
 
 ## Pull Requests & Reviews
 
+- Work on a feature branch, including in worktrees based on `main`. Check the upstream with `git branch -vv`. On the first push, use `git push -u origin <branch>` to set the upstream to the matching remote branch.
 - Open the pull request against `main` and fill in the template. Havel adds the template in Sprint 1.
 - Keep it under roughly 400 changed lines. If it is larger, say why in the description or split it.
 - Get one approving review before merging. Do not approve your own pull request.
@@ -124,7 +125,7 @@ Keep the norm workable: size issues to one sprint, review within 24 weekday hour
 - **Store secrets in `.env`.** Keep passwords, API keys, credentials, and ONID logins out of commits, tests, and comments.
 - **Keep capture and datasets local.** Camera frames stay in memory. Any future app capture saved to disk contains only a sequence of MediaPipe-extracted landmarks. Keep user captures and training and test datasets out of Git. Use `data/` or `datasets/` for local data in a checkout. The [root ignore rules](.gitignore) cover those directories and `.env`. Tests in Git can generate synthetic inputs in code. See the [confidentiality boundary](AGENTS.md#confidentiality-boundary).
 - **Dependency updates.** Justin reviews them weekly once dependencies exist. Tobi chooses the automated update tooling in Sprint 2.
-- **Scanning.** Tobi adds secret scanning and dependency scanning as the `security` CI job in Sprint 2.
+- **Scanning.** GitHub secret scanning and push protection are enabled for the repository. The Definition of Done tracks the planned CI security job.
 
 ## Documentation Expectations
 

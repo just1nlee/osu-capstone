@@ -58,7 +58,7 @@ All multiplexer and terminal core work is owned by one person; if they are away,
 No team member has prior computer vision or ML experience; if the classifier takes longer to learn than planned, gesture work slips behind the multiplexer.
 
 - Owner: Farzaan Wadiwalla
-- Mitigate: reuse pretrained MediaPipe hand tracking and train a small classifier on landmarks under [RFC-002 Option B](adr/0003-landmark-gesture-classifier.md), selected 2026-11-27. Keep the stock classifier as the baseline and ask the mentor for reading on open-set rejection.
+- Mitigate: reuse pretrained MediaPipe hand tracking and train a small classifier on landmarks under [RFC-002 Option B](adr/0003-landmark-gesture-classifier.md), selected 2026-12-01. Keep the stock classifier as the baseline and ask the mentor for reading on open-set rejection.
 - Trigger: no classifier recognizing two poses by 2026-11-20.
 
 **R-9** technical, M/M (macOS warns on or blocks unsigned apps; a workaround exists).
@@ -103,7 +103,7 @@ Deployment evidence at Repo Checkpoint 2 requires someone outside the team to in
 The repository is public. Uploading a secret or dataset would expose it immediately, including a dataset that contains only landmarks.
 
 - Owner: Tobi Kohn
-- Status: open, reviewed 2026-12-06. The tmux companion processes camera frames in memory and has no capture export. GitHub secret scanning and push protection are enabled.
+- Status: open, reviewed 2026-12-06. The tmux companion processes camera frames in memory and has no capture export. GitHub secret scanning and push protection are enabled for the repository.
 - Mitigate: if capture is added, save only MediaPipe landmark sequences. Keep all saved user data and training and test datasets out of Git, use ignored `data/` or `datasets/` directories for local data, and store secrets in ignored `.env` files. See [CONTRIBUTING.md](../CONTRIBUTING.md#security-data--secrets).
 - Trigger: a secret-scanning alert, any credential, camera capture, or dataset staged for Git or found in a PR, or any app code path that saves or transmits a camera frame.
 
@@ -120,10 +120,12 @@ Winter user sessions involve people outside the team; if the course requires an 
 
 | Gate                                                                                                   | Covers                  | Lands      |
 | ------------------------------------------------------------------------------------------------------ | ----------------------- | ---------- |
-| GitHub requires a PR and one approving review and blocks force-pushes to `main`                        | Every change            | In place   |
+| GitHub's [main ruleset](https://github.com/just1nlee/osu-capstone/rules/25840210) requires a PR and one approval and blocks force-pushes | Updates subject to the ruleset | Active. Actors with bypass permission can skip enforcement. |
 | [Definition of Done](../CONTRIBUTING.md#definition-of-done) requires passing CI before merge           | Every change            | Team policy. GitHub does not enforce a required status check as of 2026-12-06. |
 | CODEOWNERS on the intent schema file, requiring review from both component owners                      | The intent schema (R-4) | 2026-11-10 |
 | CODEOWNERS on `.github/workflows/` and the release configuration, requiring the Quality Owner's review | CI and release changes  | 2026-11-10 |
+
+GitHub accepted the direct docs push in commit [`7d6e92c`](https://github.com/just1nlee/osu-capstone/commit/7d6e92c) while the local docs branch tracked `origin/main`. [PR #57](https://github.com/just1nlee/osu-capstone/pull/57) reverted it. The [contribution workflow](../CONTRIBUTING.md#pull-requests--reviews) requires feature branches and one approving review. The repository owner can enforce that workflow for everyone by removing bypass entries from the ruleset.
 
 ### Where changes are exercised before they reach users
 

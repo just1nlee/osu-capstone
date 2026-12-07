@@ -120,7 +120,7 @@ Out of scope this year: wearable and EMG hardware, and an agent-driven command p
 - Map the model's recognition output to a terminal command.
 - Add integration tests.
 
-For the product, the recognizer maps a stabilized pose to an intent such as `focus` and sends it to the multiplexer over a local socket. On 2026-11-27 the team selected [RFC-002 Option B](docs/rfcs/2026-11-22-rfc-final-tobias.md#decision) for the first expansion beyond the built-in poses. We will train a still-gesture classifier on MediaPipe landmarks and may later add motion classification under Option C. [Architecture decision](docs/adr/0003-landmark-gesture-classifier.md)
+For the product, the recognizer maps a stabilized pose to an intent such as `focus` and sends it to the multiplexer over a local socket. On 2026-12-01 the team selected [RFC-002 Option B](docs/rfcs/2026-11-22-rfc-final-tobias.md#decision) for the first expansion beyond the built-in poses. We will train a still-gesture classifier on MediaPipe landmarks and may later add motion classification under Option C. [Architecture decision](docs/adr/0003-landmark-gesture-classifier.md)
 
 **Phase 3 (before 2/14)**
 

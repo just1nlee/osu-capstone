@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Deciders: Farzaan Wadiwalla, Havel Konda, Justin Lee, Tobias Kohn
-- Date: 2026-11-27
+- Date: 2026-12-01
 
 ## Context
 
@@ -10,7 +10,7 @@ The tmux companion demonstrates remapping MediaPipe's stock poses to pane action
 
 ## Decision
 
-The team chose **Option B** for the first expansion. Reuse MediaPipe for hand tracking and train a still-pose classifier on HaGRIDv2 landmarks. Keep the stock MediaPipe recognizer as the baseline and fallback. Consider **Option C** later if motion gestures provide a measurable benefit and meet the reliability and latency requirements.
+The team accepted **Option B** for the first expansion at the biweekly mentor meeting with Prof. Guyer on 2026-12-01. Reuse MediaPipe for hand tracking and train a still-pose classifier on HaGRIDv2 landmarks. Keep the stock MediaPipe recognizer as the baseline and fallback. Consider **Option C** later if motion gestures provide a measurable benefit and meet the reliability and latency requirements. See the [Sprint 4 decision record](../assignments/sprint-notes-4.md#3-top-risk-and-decisions).
 
 Still poses cover the initial pane-focus action and give the team control over the pose vocabulary. A pretrained full-image classifier would tie the available poses to its existing labels. Adding motion now would require gesture segmentation, coordinate history, and rules for handling overlapping still and motion predictions.
 

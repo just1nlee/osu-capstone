@@ -108,7 +108,7 @@ The team set these before collecting any data. Each one is measured in the winte
 
 ## Resolved recognizer decision
 
-- **Gesture classification (Tobias Kohn, R-8).** On 2026-11-27 the team selected Option B from [RFC-002](rfcs/2026-11-22-rfc-final-tobias.md#decision) for the first expansion. Train a still-gesture classifier using MediaPipe hand landmarks. Option C remains a possible later extension for motion. See [ADR-0003](adr/0003-landmark-gesture-classifier.md).
+- **Gesture classification (Tobias Kohn, R-8).** On 2026-12-01 the team selected Option B from [RFC-002](rfcs/2026-11-22-rfc-final-tobias.md#decision) for the first expansion. Train a still-gesture classifier using MediaPipe hand landmarks. Option C remains a possible later extension for motion. See [ADR-0003](adr/0003-landmark-gesture-classifier.md).
 
 ## Open questions
 

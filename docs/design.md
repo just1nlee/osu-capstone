@@ -193,7 +193,7 @@ Keep saved user recognition data, training datasets, and test datasets outside G
 
 ## Recognizer decisions
 
-The team selected the Python MediaPipe API on 2026-11-10. On 2026-11-27 the team chose [RFC-002 Option B](rfcs/2026-11-22-rfc-final-tobias.md#decision) for the product recognizer's first expansion. MediaPipe supplies hand landmarks and a classifier trained by the team identifies still poses. Option C remains a possible extension for motion gestures. Pose labels stay inside the recognizer, so the intent protocol does not change. The [tmux prototype](../playground/mediapipe_tmux_companion/docs/MEDIAPIPE_RECOGNITION.md) still uses the stock model. See [ADR-0003](adr/0003-landmark-gesture-classifier.md) for the decision and validation plan.
+The team selected the Python MediaPipe API on 2026-11-10, as recorded in the [Sprint 3 notes](assignments/sprint-notes-3.md#3-top-risk-and-decisions). At the biweekly mentor meeting with Prof. Guyer on 2026-12-01, the team accepted [RFC-002 Option B](rfcs/2026-11-22-rfc-final-tobias.md#decision) for the product recognizer's first expansion. MediaPipe supplies hand landmarks and a classifier trained by the team identifies still poses. Option C remains a possible extension for motion gestures. Pose labels stay inside the recognizer, so the intent protocol does not change. The [tmux prototype](../playground/mediapipe_tmux_companion/docs/MEDIAPIPE_RECOGNITION.md) still uses the stock model. See [ADR-0003](adr/0003-landmark-gesture-classifier.md) for the decision and validation plan.
 
 ## Deferred decisions
 

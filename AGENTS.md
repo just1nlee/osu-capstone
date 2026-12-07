@@ -36,7 +36,7 @@ Cite requirement IDs in pull requests and test names. Do not change the intent p
 
 ## Stack and conventions
 
-The product is a C terminal multiplexer with a C terminal core that runs inside the user's own terminal, a separate headless Python recognizer, and an optional Electron companion app ([ADR-0001](docs/adr/0001-hybrid-multiplexer-architecture.md)). On 2026-11-27 the team chose a custom still-gesture classifier on MediaPipe landmarks, with motion recognition as a possible extension ([ADR-0003](docs/adr/0003-landmark-gesture-classifier.md)). See Deferred decisions in `docs/design.md` for the remaining toolchain choices.
+The product is a C terminal multiplexer with a C terminal core that runs inside the user's own terminal, a separate headless Python recognizer, and an optional Electron companion app ([ADR-0001](docs/adr/0001-hybrid-multiplexer-architecture.md)). On 2026-12-01 the team chose a custom still-gesture classifier on MediaPipe landmarks, with motion recognition as a possible extension ([ADR-0003](docs/adr/0003-landmark-gesture-classifier.md)). See Deferred decisions in `docs/design.md` for the remaining toolchain choices.
 
 What is already decided:
 
@@ -82,7 +82,7 @@ The [root README](README.md) points to the runnable tmux companion, Python model
 
 | Gap                                                                                                                    | Lands    | Owner             |
 | ---------------------------------------------------------------------------------------------------------------------- | -------- | ----------------- |
-| The stack: release packaging, VT parsing, and remaining tooling                                                          | Sprint 2 | Justin Lee        |
+| Release packaging, VT parsing, and remaining toolchain choices                                                         | Deferred | Justin Lee        |
 | Directory layout and module boundaries                                                                                 | Sprint 1 | Justin Lee        |
 | Build, run, and test commands                                                                                          | Sprint 1 | Justin Lee        |
 | The command schema: every gesture command, its payload, and its meaning                                                | Sprint 1 | Justin Lee        |

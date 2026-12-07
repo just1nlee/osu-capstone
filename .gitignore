@@ -5,3 +5,4 @@ node_modules/
 .env
 data/
 datasets/
+/playground/training_models/data/
