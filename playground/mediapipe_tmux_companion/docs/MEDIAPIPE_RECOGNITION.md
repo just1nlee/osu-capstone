@@ -19,6 +19,8 @@ The expected SHA-256 for the documented float16 version 1 artifact is:
 
 [The Python baseline](../../../test-model/src/recognize.py) sets this path as its default model. The [companion protocol](../electron/protocol.cjs) reads that same file and exposes it at the fixed `gesture://app/models/gesture_recognizer.task` URL. The installed `@mediapipe/tasks-vision` 0.10.35 dependency supplies JavaScript and its matching WASM. The app and tmux settings can open before the model is available. Turning on the camera checks the shared file first and reports a missing model before requesting capture. A file replacement takes effect at the next recognition start.
 
+The tmux prototype uses this stock model and its seven built-in poses. The team selected [RFC-002 Option B](../../../docs/adr/0003-landmark-gesture-classifier.md) on 2026-11-27 for the product's first recognizer expansion. That work trains a separate still-pose classifier on MediaPipe landmarks, with motion classification possible later under Option C. The companion's [gesture roster](../shared/config.js) is declared in code, so changing the shared model alone does not add rows to the mapping UI.
+
 ## From video to a gesture
 
 1. [The camera module](../renderer/gestures.js) requests video only and connects it to the local preview.
@@ -59,3 +61,5 @@ Every mapped function dispatches as soon as the pose meets the configured confid
 The panel has a preview, gesture label and confidence, gate state, progress, cooldown, last action, raw model result, frame timestamp, and inference time. **Freeze output** holds the displayed result while recognition continues. The log has up to 100 in-memory entries, and **Clear log** empties it. Hidden windows can continue recognition while they defer diagnostic DOM updates.
 
 The camera starts off. The main window and menu bar can enable or disable it. Closing the window hides it. Camera off, quitting, screen lock, system suspend, user switching, or renderer reload or loss stop capture. Turn the camera on explicitly after returning. MediaPipe inference uses local runtime and model files.
+
+Camera frames, landmark results, and diagnostics stay in renderer memory. Any future capture saved to disk will contain only a sequence of MediaPipe-extracted hand landmarks. Keep user captures and all training and test datasets out of Git. The companion stores gesture bindings and functions as [settings](GESTURE_MAPPINGS.md#persistence).

@@ -58,7 +58,7 @@ All multiplexer and terminal core work is owned by one person; if they are away,
 No team member has prior computer vision or ML experience; if the classifier takes longer to learn than planned, gesture work slips behind the multiplexer.
 
 - Owner: Farzaan Wadiwalla
-- Mitigate: start from pretrained MediaPipe Hands (no training) with a simple classifier on landmarks, and ask the mentor for reading on open-set rejection.
+- Mitigate: reuse pretrained MediaPipe hand tracking and train a small classifier on landmarks under [RFC-002 Option B](adr/0003-landmark-gesture-classifier.md), selected 2026-11-27. Keep the stock classifier as the baseline and ask the mentor for reading on open-set rejection.
 - Trigger: no classifier recognizing two poses by 2026-11-20.
 
 **R-9** technical, M/M (macOS warns on or blocks unsigned apps; a workaround exists).
@@ -99,12 +99,13 @@ Deployment evidence at Repo Checkpoint 2 requires someone outside the team to in
 - Mitigate: line up two volunteers in case one is unavailable.
 - Trigger: no confirmed volunteer by 2026-11-29.
 
-**R-14** technical, L/H (camera data and secrets are local only today; the repository is public).
-The repository is public, so a committed secret, camera recording, or test participant's data would be exposed the moment it is pushed.
+**R-14** technical, L/H (exposure of camera data, datasets, or secrets).
+The repository is public. Uploading a secret or dataset would expose it immediately, including a dataset that contains only landmarks.
 
 - Owner: Tobi Kohn
-- Mitigate: camera frames stay in memory and are never written to disk by default; recordings and test data stay out of Git per CONTRIBUTING.md; secret scanning and push protection are on for the repository.
-- Trigger: any secret scanning alert, or a recording or data file in a pull request.
+- Status: open, reviewed 2026-12-06. The tmux companion processes camera frames in memory and has no capture export. GitHub secret scanning and push protection are enabled.
+- Mitigate: if capture is added, save only MediaPipe landmark sequences. Keep all saved user data and training and test datasets out of Git, use ignored `data/` or `datasets/` directories for local data, and store secrets in ignored `.env` files. See [CONTRIBUTING.md](../CONTRIBUTING.md#security-data--secrets).
+- Trigger: a secret-scanning alert, any credential, camera capture, or dataset staged for Git or found in a PR, or any app code path that saves or transmits a camera frame.
 
 **R-15** business, L/M (rules for testing with people outside the team are unconfirmed; winter testing depends on them).
 Winter user sessions involve people outside the team; if the course requires an approval for that and it is not requested in time, user testing slips.
@@ -119,13 +120,14 @@ Winter user sessions involve people outside the team; if the course requires an 
 
 | Gate                                                                                                   | Covers                  | Lands      |
 | ------------------------------------------------------------------------------------------------------ | ----------------------- | ---------- |
-| Branch protection on `main`: pull request required, one approving review, CI must pass, no force-push  | Every change            | In place   |
+| GitHub requires a PR and one approving review and blocks force-pushes to `main`                        | Every change            | In place   |
+| [Definition of Done](../CONTRIBUTING.md#definition-of-done) requires passing CI before merge           | Every change            | Team policy. GitHub does not enforce a required status check as of 2026-12-06. |
 | CODEOWNERS on the intent schema file, requiring review from both component owners                      | The intent schema (R-4) | 2026-11-10 |
 | CODEOWNERS on `.github/workflows/` and the release configuration, requiring the Quality Owner's review | CI and release changes  | 2026-11-10 |
 
 ### Where changes are exercised before they reach users
 
-1. **Every pull request:** Companion CI runs the companion's unit, real-tmux integration, and Electron smoke tests on macOS. The smoke test uses a synthetic recognizer and requires no camera or model file.
+1. **Every pull request:** Companion CI runs the companion's unit, real-tmux integration, and Electron smoke tests on macOS. The settings tests check that migration preserves the prior mapping file. The smoke test uses a synthetic recognizer and requires no camera or model file. The [manual demo check](../playground/mediapipe_tmux_companion/README.md#verify) exercises the camera and embedded terminal on a disposable tmux session.
 2. **Pre-release builds:** each release candidate is published to GitHub Releases marked as a pre-release and installed on a team laptop other than the author's before it is promoted to a full release. First pre-release by 2026-11-22.
 
 ### How a bad change is undone
